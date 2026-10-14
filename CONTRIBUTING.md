@@ -1,0 +1,76 @@
+# Organisation de l'équipe
+
+Nous sommes trois à travailler en parallèle, chacun assisté d'une IA. Ce
+document fixe qui touche à quoi et comment on partage le code, pour que personne
+(humain ou IA) ne casse le travail des autres.
+
+## Domaines
+
+Chaque dossier a un seul propriétaire. On ne modifie pas le dossier d'un autre
+sans en parler avec lui, même pour une petite correction.
+
+La répartition des domaines et le nom de chaque responsable sont dans le
+[README](README.md#répartition-du-travail).
+
+Les tests d'un module vivent dans son dossier (`backend/src/<module>/tests/`),
+pour que chacun reste dans son périmètre.
+
+## Contrats
+
+La liste des contrats (qui les implémente, qui les utilise) est dans le
+[README](README.md#contrats). Règle simple : tout fichier de
+`backend/include/siem/` ou de `contracts/` est un contrat.
+
+Un domaine n'utilise jamais le code d'un autre domaine autrement que par ces
+contrats. Les en-têtes internes d'un module restent dans son dossier.
+
+Règles :
+
+1. On les fige ensemble pendant la phase 0, avant de travailler en parallèle.
+2. Ensuite, on ne modifie un contrat qu'après en avoir parlé aux deux autres,
+   dans un commit à part qui ne touche que le contrat (et ses fixtures).
+3. On n'adapte jamais un contrat pour faire passer un test de son module. Si le
+   contrat ne convient pas, on en parle d'abord.
+
+Grâce aux fixtures, personne n'attend personne : le cœur teste ses règles avec
+des `Event` écrits à la main, le dashboard tourne sur des JSON factices
+conformes à `contracts/api.md`.
+
+## Phase 0 (à trois, avant tout le reste)
+
+La liste complète des choix à faire est dans [`A-DECIDER.md`](A-DECIDER.md).
+
+- [ ] Valider les en-têtes de `backend/include/siem/` (types, signatures, tailles).
+- [ ] Valider `contracts/api.md` et `contracts/ground-truth.md`.
+- [ ] Écrire les premières fixtures dans `contracts/fixtures/`.
+- [x] Mettre en place CMake + Unity + `make test` dans Docker.
+- [ ] Valider `contracts/lab.md` avec le responsable du labo.
+- [ ] Inscrire les responsables dans le tableau du README.
+
+## Workflow git
+
+Chacun pousse directement sur `main`. Comme chacun reste dans ses dossiers, les
+conflits sont rares ; ces habitudes suffisent à les éviter :
+
+- Récupérer le travail des autres avant de commencer et avant de pousser :
+  `git pull --rebase`.
+- Petits commits fréquents, un sujet par commit, préfixés par le module :
+  `parsers: parse auth.log failed password`.
+- Lancer `make test` et `make lint` avant de pousser : on ne pousse pas de code
+  qui casse le build. Ces commandes tournent dans Docker, rien d'autre à installer.
+- Un commit ne touche qu'un seul domaine. Un changement de contrat est un
+  commit à part, annoncé aux deux autres.
+
+## Suivi
+
+Un tableau GitHub Projects (À faire / En cours / Fini). On s'assigne une tâche
+avant de commencer, pour savoir à tout moment qui fait quoi.
+
+## Travailler avec une IA
+
+- Claude Code lit automatiquement `CLAUDE.md` à la racine et celui du dossier
+  dans lequel il travaille. Ces fichiers sont versionnés et communs à tous.
+- Pour Claude utilisé dans le navigateur (claude.ai), voir
+  [`docs/guide-claude-chat.md`](docs/guide-claude-chat.md).
+- Relisez toujours le diff avant de commiter : une IA a tendance à « améliorer »
+  du code hors de son périmètre.

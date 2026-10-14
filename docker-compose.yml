@@ -1,0 +1,60 @@
+# Shared file, change it only with everyone's agreement.
+# Use the Makefile rather than calling docker compose directly: it creates the
+# lab network and volume (see contracts/lab.md) and passes your user id.
+
+services:
+  # Toolchain for build, tests and lint. Started by `make build|test|lint|shell`.
+  dev:
+    build:
+      context: ./backend
+      target: dev
+    profiles: ["tools"]
+    user: "${HOST_UID:-1000}:${HOST_GID:-1000}"
+    environment:
+      HOME: /tmp
+    volumes:
+      - ./backend:/src/backend
+    cap_add:
+      - SYS_PTRACE # LeakSanitizer needs it inside a container
+
+  siem:
+    build:
+      context: ./backend
+      target: runtime
+    cap_add:
+      - NET_RAW
+      - NET_ADMIN
+    ports:
+      - "8080:8080"
+    volumes:
+      - siem-data:/var/lib/siem
+      - lab-logs:/var/log/lab:ro
+      - ./lab/runs:/var/lib/siem/runs:ro
+    networks:
+      - default
+      - lab
+
+  # Profile to remove once frontend/ is initialized with Vite (package.json).
+  frontend:
+    build:
+      context: ./frontend
+      target: dev
+    profiles: ["frontend"]
+    ports:
+      - "5173:5173"
+    volumes:
+      - ./frontend:/app
+      - /app/node_modules
+    environment:
+      VITE_API_URL: http://localhost:8080
+
+volumes:
+  siem-data:
+  lab-logs:
+    name: siem-purple-lab-logs
+    external: true
+
+networks:
+  lab:
+    name: siem-purple-lab
+    external: true

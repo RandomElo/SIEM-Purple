@@ -1,0 +1,24 @@
+/*
+ * CONTRACT: detection engine public interface.
+ * Implemented by detection (B), called by app (C).
+ * DRAFT, to be agreed on by all three in phase 0.
+ */
+#ifndef SIEM_DETECTION_H
+#define SIEM_DETECTION_H
+
+#include "siem/alert.h"
+#include "siem/event.h"
+
+typedef struct detection_engine detection_engine_t;
+
+/* Called once per raised alert. */
+typedef void (*detection_alert_cb)(const alert_t *alert, void *ctx);
+
+detection_engine_t *detection_create(detection_alert_cb on_alert, void *ctx);
+void detection_destroy(detection_engine_t *engine);
+
+/* Feeds one event to every rule. Time comes from event->timestamp_ms, never
+ * from the system clock. Returns 0 on success, negative on error. */
+int detection_process_event(detection_engine_t *engine, const event_t *event);
+
+#endif /* SIEM_DETECTION_H */
