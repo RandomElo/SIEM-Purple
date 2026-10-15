@@ -1,0 +1,29 @@
+{
+  "name": "ssh_weak_password",
+  "service": "cible-ssh",
+  "source": "SIEM-Purple",
+  "category": "ssh",
+  "severity": "high",
+  "summary": "Serveur SSH acceptant les mots de passe, avec un compte faible et aucune limitation.",
+  "description": "Serveur SSH acceptant l'authentification par mot de passe, avec un compte au mot de passe faible. Cible du scenario ssh_bruteforce.",
+  "telemetry": ["/var/log/lab/ssh/auth.log"],
+  "telemetry_ready": true,
+  "tags": ["Weak creds", "Root login", "No throttle"],
+  "vulnerabilities": [
+    { "name": "Mot de passe faible", "explains": "Le compte 'admin' a un mot de passe devinable, cassable en quelques essais." },
+    { "name": "Pas de limitation de tentatives", "explains": "Ni fail2ban ni MaxAuthTries bas : une rafale de connexions n'est jamais bloquee." },
+    { "name": "Login root autorise", "explains": "PermitRootLogin yes expose directement le compte le plus privilegie." }
+  ],
+  "attacks": ["ssh_bruteforce", "ssh_root_bruteforce", "ssh_user_enum", "port_scan", "service_version_scan"],
+  "misconfigurations": [
+    "PasswordAuthentication yes",
+    "PermitRootLogin yes",
+    "compte 'admin' au mot de passe faible",
+    "pas de limitation de tentatives (ni fail2ban ni MaxAuthTries bas)"
+  ],
+  "credentials": [
+    { "user": "admin", "password": "admin123", "note": "mot de passe de test, factice, jamais un secret reel" },
+    { "user": "root", "password": "toor", "note": "mot de passe de test, factice" }
+  ],
+  "listens": [{ "port": 22, "proto": "tcp" }]
+}

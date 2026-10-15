@@ -1,0 +1,25 @@
+{
+  "name": "web_dir_listing",
+  "service": "cible-web",
+  "source": "SIEM-Purple",
+  "category": "web",
+  "severity": "medium",
+  "summary": "nginx avec listing de repertoires et un depot .git expose.",
+  "description": "Serveur nginx avec l'autoindex active et des chemins sensibles exposes. Cible des scenarios de scan web.",
+  "telemetry": ["/var/log/lab/web/access.log"],
+  "telemetry_ready": true,
+  "tags": ["Dir listing", ".git exposed", "Version leak"],
+  "vulnerabilities": [
+    { "name": "Listing de repertoires", "explains": "autoindex on laisse parcourir l'arborescence et decouvrir des fichiers non lies." },
+    { "name": "Depot .git expose", "explains": "Le dossier .git servi en statique permet de reconstituer le code source." },
+    { "name": "Version exposee", "explains": "server_tokens on revele la version de nginx, utile pour cibler un exploit." }
+  ],
+  "attacks": ["web_scan", "git_dump", "backup_hunt"],
+  "misconfigurations": [
+    "autoindex on (listing de repertoires)",
+    "server_tokens on (version exposee)",
+    "fichiers .git/ et backups servis statiquement"
+  ],
+  "credentials": [],
+  "listens": [{ "port": 80, "proto": "tcp" }]
+}

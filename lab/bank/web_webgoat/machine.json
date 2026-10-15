@@ -1,0 +1,27 @@
+{
+  "name": "web_webgoat",
+  "service": "cible-web",
+  "image": "webgoat/webgoat-8.0",
+  "source": "OWASP WebGoat",
+  "category": "web",
+  "severity": "high",
+  "summary": "Plateforme d'apprentissage OWASP : des lecons guidees, chacune exploitant une faille web reelle.",
+  "description": "OWASP WebGoat, application Java d'entrainement couvrant injections, XXE, desserialisation, controle d'acces et authentification. Sert de cible pour rejouer des attaques web classiques.",
+  "telemetry": ["/var/log/lab/web/access.log"],
+  "telemetry_ready": false,
+  "tags": ["SQLi", "XXE", "Deserialization", "Access control"],
+  "vulnerabilities": [
+    { "name": "Injection SQL", "explains": "Plusieurs lecons concatenent l'entree utilisateur dans des requetes SQL." },
+    { "name": "XXE", "explains": "Un parseur XML traite les entites externes, permettant de lire des fichiers du serveur." },
+    { "name": "Desserialisation non sure", "explains": "Un objet serialise controle par l'attaquant est desserialise, menant a l'execution de code." }
+  ],
+  "attacks": ["web_scan", "sqli_login", "sqli_union", "xxe", "cmd_injection"],
+  "misconfigurations": [
+    "lecons volontairement vulnerables activees",
+    "messages d'erreur detailles"
+  ],
+  "credentials": [
+    { "user": "guest", "password": "guest", "note": "compte de demo WebGoat, public" }
+  ],
+  "listens": [{ "port": 8080, "proto": "tcp" }]
+}

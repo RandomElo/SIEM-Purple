@@ -14,26 +14,39 @@ honnête.
 ## La boucle purple team
 
 ```
-   Harness (attaque)  ──►  Environnement cible  ──►  Télémétrie
-                                                          │
-                                                          ▼
-   Vérité terrain  ─────────────────────────────►  SIEM (détection)
-   (ce que le harness                                     │
-    a réellement fait)                                    ▼
-          │                                           Alertes
-          └──────────────►  Scoreur  ◄──────────────────┘
-                               │
-                               ▼
-                       Matrice de confusion
-             (vrais positifs · faux négatifs · temps de détection)
-                               │
-                               ▼
-                    Vous lisez, comprenez, ajustez
+ ┌──►  Harness (attaque)  ──►  Environnement cible  ──►  Télémétrie
+ │          │                                                │
+ │          ▼                                                ▼
+ │    Vérité terrain                                  SIEM (détection)
+ │    (ce que le harness                                     │
+ │     a réellement fait)                                    ▼
+ │          │                                             Alertes
+ │          └──────────────►  Scoreur  ◄────────────────────┘
+ │                               │
+ │                               ▼
+ │                     Rapport : matrice de confusion
+ │           (vrais positifs · faux négatifs · temps de détection)
+ │                               │
+ └───────────────────────────────┘
+   le harness ajuste ses techniques et relance
 ```
 
-Chaque action du harness devient un **cas de test de détection** : détectée ou
-non, en combien de temps, avec quelle confiance. L'humain reste dans la boucle —
-le score renseigne votre compréhension, il ne réécrit rien tout seul.
+Chaque action du harness devient un cas de test de détection : détectée ou
+non, en combien de temps, avec quelle confiance. Le rapport du scoreur est
+renvoyé au harness, qui s'en sert pour s'améliorer : il garde les techniques
+passées sous le radar, retravaille celles qui ont été détectées, puis relance
+une campagne. Le SIEM, lui, ne change pas pendant la boucle : il reste le juge
+fixe qui permet de comparer une campagne à la suivante.
+
+### Le harness, finalité du projet
+
+La finalité est de brancher un harness offensif sur ce SIEM. Pour l'instant, le
+harness n'existe pas : le labo (`lab/`) le remplace par des scénarios d'attaque
+simples et scriptés (`ssh_bruteforce`, `port_scan`…), écrits uniquement pour
+vérifier le fonctionnement de base de la chaîne (télémétrie, détection, vérité
+terrain, score). Ces scénarios produisent la même vérité terrain que le futur
+harness (`contracts/ground-truth.md`), si bien que le brancher ensuite ne
+demandera aucun changement côté SIEM.
 
 ---
 
@@ -130,6 +143,20 @@ Concrètement, sur ce projet :
 Le schéma d'événement commun étant au centre, c'est l'endroit idéal pour
 commencer : des événements de test déterministes alimentent tout le reste.
 
+**Tester pour de vrai, pas seulement en bouchonné.** Un test qui remplace une
+dépendance externe (Docker, conteneurs, réseau) par un faux prouve la logique,
+pas que la chaîne marche. Dès qu'une partie a une dépendance réelle, elle a
+aussi un test d'intégration qui l'exécute vraiment (par exemple
+`lab/integration_test.sh` déploie les cibles et lance toutes les attaques), et
+c'est celui-là qui doit être vert avant de déclarer la tâche finie. Un
+assistant IA qui a accès à l'environnement lance lui-même ces tests réels.
+
+**Le TDD s'applique à tout**, frontend, scripts, Dockerfile et VM du labo
+compris. Pour ceux qui codent avec Claude Code, des hooks versionnés dans
+`.claude/` l'imposent (Claude refuse d'écrire du code avant son test), et le
+skill `tdd` décrit comment tester chaque partie : voir
+[`.claude/skills/tdd/SKILL.md`](.claude/skills/tdd/SKILL.md).
+
 **Pile de test (indicative)** : un framework léger en C ([Unity], [Criterion] ou
 un simple `assert`), exécuté via `make test`, idéalement en CI sur chaque commit.
 
@@ -163,7 +190,7 @@ Inscrivez votre nom dans la colonne « Responsable ». Les règles de travail
 | A. Ingestion | _à compléter_ | Collecteurs et parsers | `backend/src/collectors/`, `backend/src/parsers/` |
 | B. Cœur | _à compléter_ | Stockage, détection, scoreur | `backend/src/storage/`, `backend/src/detection/`, `backend/src/scorer/` |
 | C. Exposition | _à compléter_ | Programme principal (`main.c`), API REST/WebSocket, dashboard | `backend/src/app/`, `backend/src/api/`, `frontend/` |
-| Labo | _à compléter_ | Cibles Docker et scénarios d'attaque | `lab/` |
+| Labo | _à compléter_ | Cibles Docker et scénarios d'attaque simples, en attendant le harness | `lab/` |
 
 ### Contrats
 
@@ -185,10 +212,14 @@ l'accord des trois.
 | `contracts/lab.md` | Réseau, emplacement des logs des cibles et de la vérité terrain | Labo | A (collectors), B (scorer) |
 | `contracts/fixtures/` | Données d'exemple pour les tests | les trois | tous les tests |
 
+Le dossier `log_agent/` contient un journal par personne (`log_agent/<prenom>.md`),
+tenu par son IA : chacun n'écrit que dans le sien.
+
 Fichiers partagés qui ne sont pas des contrats, mais qu'on ne modifie aussi qu'à
 trois : `backend/CMakeLists.txt`, `backend/Dockerfile`, `backend/.clang-format`,
 `backend/.clang-tidy`, `backend/tests/` (tests des contrats), `docker-compose.yml`,
-`Makefile`, `CLAUDE.md`, `CONTRIBUTING.md`, `README.md`.
+`Makefile`, `CLAUDE.md`, `CONTRIBUTING.md`, `README.md`, `.claude/settings.json`,
+`.claude/hooks/`, `.claude/skills/`.
 
 ---
 

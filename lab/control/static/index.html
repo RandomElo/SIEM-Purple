@@ -1,0 +1,400 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>SIEM-Purple · Labo</title>
+  <style>
+    :root {
+      color-scheme: dark;
+      --bg: #0b0f17; --panel: #141a26; --panel2: #171e2c; --panel3: #1c2434;
+      --line: #232c3d; --line2: #303b50;
+      --ink: #eef1f7; --mut: #aeb9cc; --dim: #8592a6;
+      --accent: #7c8cff; --accent2: #22d3ee;
+      --crit: #ff6b6b; --high: #ffa94d; --med: #ffd43b; --low: #69db7c;
+      --radius: 14px;
+    }
+    * { box-sizing: border-box; }
+    body { margin: 0; color: var(--ink); background: var(--bg); font: 15px/1.55 ui-sans-serif, system-ui, sans-serif; }
+
+    .bar { display: flex; align-items: center; justify-content: space-between;
+      padding: 14px 24px; border-bottom: 1px solid var(--line); background: var(--panel); }
+    .brand { display: flex; align-items: center; gap: 11px; }
+    .brand .mark { width: 34px; height: 34px; border-radius: 9px; display: grid; place-items: center;
+      color: #fff; background: linear-gradient(135deg, var(--accent), #a855f7); }
+    .brand h1 { margin: 0; font-size: 15px; } .brand .sub { margin: 0; font-size: 12px; color: var(--mut); }
+    .live { display: flex; align-items: center; gap: 8px; font-size: 12px; color: var(--mut);
+      border: 1px solid var(--line); border-radius: 999px; padding: 5px 12px; background: var(--panel2); }
+    .live .d { width: 8px; height: 8px; border-radius: 50%; background: var(--low); }
+
+    .tabs { display: flex; gap: 4px; padding: 0 24px; border-bottom: 1px solid var(--line); background: var(--panel); position: sticky; top: 0; z-index: 5; }
+    .tab { background: none; border: 0; border-bottom: 2px solid transparent; color: var(--mut);
+      padding: 12px 16px; font-size: 14px; cursor: pointer; }
+    .tab:hover { color: var(--ink); }
+    .tab.on { color: var(--ink); border-bottom-color: var(--accent); }
+    .tab .count { font-size: 11px; color: var(--dim); margin-left: 6px; }
+
+    main { max-width: 1180px; margin: 0 auto; padding: 22px 24px 40px; }
+    .view { display: none; } .view.on { display: block; }
+
+    .kpis { display: grid; grid-template-columns: repeat(4, 1fr); gap: 14px; margin-bottom: 26px; }
+    .kpi { border: 1px solid var(--line); border-radius: var(--radius); padding: 14px 16px; background: var(--panel); }
+    .kpi .label { font-size: 11px; text-transform: uppercase; letter-spacing: .08em; color: var(--dim); }
+    .kpi .num { font-size: 30px; font-weight: 650; margin-top: 4px; font-variant-numeric: tabular-nums; }
+    .kpi .num.accent { color: var(--accent); }
+    .kpi .foot { font-size: 12px; color: var(--mut); margin-top: 2px; }
+
+    .section-head { display: flex; align-items: baseline; justify-content: space-between; margin: 0 0 14px; }
+    h2 { font-size: 13px; text-transform: uppercase; letter-spacing: .07em; color: var(--mut); margin: 0; }
+    .filters { display: flex; gap: 8px; }
+    .chip { font-size: 12px; line-height: 1; padding: 7px 14px; border-radius: 8px; cursor: pointer;
+      border: 1px solid var(--line); background: var(--panel2); color: var(--mut); transition: all .12s; }
+    .chip:hover { color: var(--ink); border-color: var(--line2); }
+    .chip.on { color: #fff; border-color: transparent; background: linear-gradient(135deg, var(--accent), #6d5efc); }
+
+    .grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(320px, 1fr)); gap: 16px; }
+    .card { border: 1px solid var(--line); border-radius: var(--radius); background: var(--panel);
+      display: flex; flex-direction: column; cursor: pointer; transition: border-color .14s, transform .14s; }
+    .card:hover { border-color: var(--line2); transform: translateY(-2px); }
+    .thumb { display: flex; align-items: flex-start; justify-content: space-between; gap: 10px; padding: 14px 16px 10px; }
+    .ico { width: 40px; height: 40px; border-radius: 10px; display: grid; place-items: center; flex: none;
+      border: 1px solid var(--line); background: var(--panel3); color: var(--accent2); }
+    .ico svg { width: 22px; height: 22px; }
+    .badges { display: flex; gap: 6px; flex-wrap: wrap; justify-content: flex-end; max-width: 70%; }
+    .badge { font-size: 11px; padding: 3px 9px; border-radius: 999px; border: 1px solid var(--line); color: var(--mut); white-space: nowrap; }
+    .sev { display: inline-flex; align-items: center; gap: 5px; } .sev::before { content: ""; width: 7px; height: 7px; border-radius: 50%; }
+    .sev-critical { color: var(--crit); border-color: #4a2020; } .sev-critical::before { background: var(--crit); }
+    .sev-high { color: var(--high); border-color: #49341a; } .sev-high::before { background: var(--high); }
+    .sev-medium { color: var(--med); border-color: #474014; } .sev-medium::before { background: var(--med); }
+    .sev-low { color: var(--low); border-color: #1f3d27; } .sev-low::before { background: var(--low); }
+    .tag { font-size: 10.5px; font-weight: 600; padding: 3px 8px; border-radius: 6px; white-space: nowrap;
+      color: #cdd9ff; background: rgba(124,140,255,.14); border: 1px solid rgba(124,140,255,.35); }
+    .body { padding: 0 16px 16px; }
+    .body h3 { margin: 0; font-size: 16px; font-family: ui-monospace, monospace; }
+    .svc { font-size: 12px; color: var(--dim); margin-top: 2px; }
+    .summary { margin: 10px 0 12px; font-size: 13px; color: #cfd5e1; }
+    .info { font-size: 12.5px; color: var(--accent); background: none; border: 0; padding: 0; cursor: pointer; }
+    .info:hover { text-decoration: underline; }
+
+    /* VM status pill (red/green), shown top-right in place of severity */
+    .vmstatus { display: inline-flex; align-items: center; gap: 6px; color: var(--mut); }
+    .vmstatus .d { width: 8px; height: 8px; border-radius: 50%; background: var(--dim); }
+    .vmstatus.up { color: var(--low); border-color: #1f3d27; } .vmstatus.up .d { background: var(--low); box-shadow: 0 0 7px rgba(105,219,124,.7); }
+    .vmstatus.down { color: var(--crit); border-color: #4a2020; } .vmstatus.down .d { background: var(--crit); }
+
+    /* modal */
+    .backdrop { position: fixed; inset: 0; background: rgba(6,9,14,.72); display: none; align-items: center; justify-content: center; padding: 20px; z-index: 20; }
+    .backdrop.open { display: flex; }
+    .modal { width: min(620px, 100%); max-height: 88vh; overflow: auto; background: var(--panel); border: 1px solid var(--line2); border-radius: 16px; }
+    .modal header { display: flex; align-items: center; gap: 12px; padding: 18px 20px; border-bottom: 1px solid var(--line); position: sticky; top: 0; background: var(--panel); }
+    .modal header .ico { width: 36px; height: 36px; }
+    .modal header h3 { margin: 0; font-size: 17px; font-family: ui-monospace, monospace; }
+    .modal header .svc { font-size: 12px; color: var(--dim); }
+    .modal .x { margin-left: auto; background: none; border: 0; color: var(--mut); font-size: 22px; cursor: pointer; line-height: 1; }
+    .modal .content { padding: 18px 20px; }
+    .modal .desc { margin: 0 0 12px; color: #cfd5e1; font-size: 14px; }
+    .modal .tagrow { display: flex; gap: 6px; flex-wrap: wrap; margin-bottom: 16px; }
+    .modal h4 { font-size: 12px; text-transform: uppercase; letter-spacing: .06em; color: var(--mut); margin: 18px 0 8px; }
+    .vulns { margin: 0; padding: 0; list-style: none; }
+    .vulns li { padding: 7px 0; border-top: 1px solid var(--line); font-size: 13px; }
+    .vulns b { color: var(--ink); } .vulns span { color: var(--mut); }
+    .deploy-row { margin: 14px 0 4px; }
+    .atk { display: flex; align-items: center; gap: 12px; padding: 11px 0; border-top: 1px solid var(--line); flex-wrap: wrap; }
+    .atk .meta { flex: 1; } .atk .meta b { font-family: ui-monospace, monospace; font-size: 13px; }
+    .atk .meta p { margin: 2px 0 0; font-size: 12.5px; color: var(--mut); }
+    button.act { padding: 9px 15px; border: 0; border-radius: 9px; font-size: 13px; font-weight: 550; cursor: pointer; color: #fff;
+      background: linear-gradient(135deg, var(--accent), #6d5efc); white-space: nowrap; }
+    button.act.attack { background: linear-gradient(135deg, #e03131, #c92a2a); }
+    button.act.wide { width: 100%; padding: 11px; }
+    button.act:hover { filter: brightness(1.1); } button.act:disabled { opacity: .5; cursor: default; filter: none; }
+    .result { font-size: 12px; margin-top: 8px; display: none; padding: 7px 10px; border-radius: 8px; flex-basis: 100%; }
+    .result.show { display: block; }
+    .result.pending { color: var(--mut); background: var(--panel2); border: 1px solid var(--line); }
+    .result.ok { color: #b2f2bb; background: rgba(105,219,124,.10); border: 1px solid rgba(105,219,124,.35); }
+    .result.err { color: #ffc9c9; background: rgba(255,107,107,.10); border: 1px solid rgba(255,107,107,.40); }
+
+    /* logs page */
+    .logs { display: flex; flex-direction: column; gap: 10px; }
+    .daysep { font-size: 12px; color: var(--dim); text-transform: uppercase; letter-spacing: .06em; margin: 10px 2px 2px; }
+    .logcard { display: flex; align-items: center; gap: 12px; border: 1px solid var(--line); border-left-width: 3px; border-radius: 10px; padding: 11px 14px; background: var(--panel); }
+    .logcard.ok { border-left-color: var(--low); } .logcard.err { border-left-color: var(--crit); }
+    .logcard .lico { width: 30px; height: 30px; border-radius: 8px; display: grid; place-items: center; flex: none; background: var(--panel3); border: 1px solid var(--line); }
+    .logcard .lmain { flex: 1; } .logcard .ltitle { font-size: 14px; } .logcard .ltitle b { font-family: ui-monospace, monospace; }
+    .logcard .lmsg { font-size: 12.5px; color: var(--mut); margin-top: 1px; }
+    .logcard .ltime { font-size: 12px; color: var(--dim); font-variant-numeric: tabular-nums; white-space: nowrap; }
+    .logcard .tagok { color: var(--low); } .logcard .tagerr { color: var(--crit); }
+    .empty { color: var(--dim); font-size: 13px; padding: 20px 2px; }
+
+    #toasts { position: fixed; top: 16px; right: 16px; display: flex; flex-direction: column; gap: 8px; z-index: 40; max-width: 360px; }
+    .toast { padding: 11px 14px; border-radius: 10px; font-size: 13px; box-shadow: 0 10px 30px rgba(0,0,0,.5); display: flex; gap: 9px; }
+    .toast.ok { color: #d3f9d8; background: #12351d; border: 1px solid #2b6b3b; }
+    .toast.err { color: #ffd6d6; background: #3a1620; border: 1px solid #7a2630; }
+    @media (max-width: 720px) { .kpis { grid-template-columns: repeat(2, 1fr); } }
+  </style>
+</head>
+<body data-palette="#7c8cff,#22d3ee,#a855f7,#ffa94d">
+  <div class="bar">
+    <div class="brand">
+      <div class="mark"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M12 3l7 3v5c0 4.5-3 8-7 10-4-2-7-5.5-7-10V6z"/></svg></div>
+      <div><h1>SIEM-Purple · Labo</h1><p class="sub">Banc de cibles vulnérables, réseau isolé</p></div>
+    </div>
+    <div class="live"><span class="d"></span> labo en ligne</div>
+  </div>
+
+  <div class="tabs">
+    <button class="tab on" data-view="cibles">Cibles</button>
+    <button class="tab" data-view="logs">Logs<span class="count" id="logcount"></span></button>
+  </div>
+
+  <main>
+    <section class="view on" id="view-cibles">
+      <div class="kpis" id="kpis"></div>
+      <div class="section-head"><h2>Cibles</h2><div class="filters" id="filters"></div></div>
+      <div class="grid" id="machines">Chargement…</div>
+    </section>
+
+    <section class="view" id="view-logs">
+      <div class="section-head"><h2>Journal du labo</h2></div>
+      <div class="logs" id="logs"><div class="empty">Aucun événement pour l'instant.</div></div>
+    </section>
+  </main>
+
+  <div class="backdrop" id="backdrop"><div class="modal" id="modal"></div></div>
+  <div id="toasts"></div>
+
+  <script>
+    const ICONS = {
+      web: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6"><circle cx="12" cy="12" r="9"/><path d="M3 12h18M12 3c3 3.5 3 14.5 0 18M12 3c-3 3.5-3 14.5 0 18"/></svg>',
+      ssh: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6"><rect x="3" y="4" width="18" height="16" rx="2"/><path d="M7 9l3 3-3 3M13 15h4"/></svg>',
+      deploy: '<svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="#7c8cff" stroke-width="1.8"><path d="M5 12h14M13 6l6 6-6 6"/></svg>',
+      attack: '<svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="#ff8787" stroke-width="1.8"><path d="M13 2L3 14h7l-1 8 10-12h-7z"/></svg>',
+    };
+    const esc = s => String(s).replace(/[&<>]/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;" }[c]));
+
+    let SCENARIOS = {};
+    let STATUS = {};   // service -> {running, machine}
+    let MACHINES = [];
+
+    async function call(path, body) {
+      const opts = body ? { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) } : {};
+      let res;
+      try { res = await fetch(path, opts); }
+      catch { throw new Error("serveur de contrôle injoignable (python3 control/server.py est-il lancé ?)"); }
+      let data = {};
+      try { data = await res.json(); } catch {}
+      if (!res.ok) throw new Error(data.error || `${res.status} ${res.statusText}`);
+      return data;
+    }
+    function toast(title, msg, kind) {
+      const el = document.createElement("div"); el.className = "toast " + kind;
+      el.innerHTML = `<div><b>${esc(title)}</b><br>${esc(msg)}</div>`;
+      document.getElementById("toasts").appendChild(el);
+      setTimeout(() => el.remove(), kind === "err" ? 8000 : 4000);
+    }
+    function setStatus(el, text, kind) { if (el) { el.className = "result show " + kind; el.textContent = text; } }
+
+    async function run(btn, fn, labels, statusEl) {
+      const prev = btn.textContent; btn.disabled = true; btn.textContent = "…";
+      setStatus(statusEl, labels.start, "pending");
+      try {
+        const okMsg = labels.ok(await fn());
+        setStatus(statusEl, "✓ " + okMsg, "ok"); toast(labels.title, okMsg, "ok");
+      } catch (e) {
+        setStatus(statusEl, "✗ " + e.message, "err"); toast("Échec : " + labels.title, e.message, "err");
+      } finally {
+        btn.disabled = false; btn.textContent = prev;
+        refreshStatus(); refreshEvents();
+      }
+    }
+
+    // ---- tabs ----
+    document.querySelectorAll(".tab").forEach(t => t.onclick = () => {
+      document.querySelectorAll(".tab").forEach(x => x.classList.remove("on"));
+      document.querySelectorAll(".view").forEach(x => x.classList.remove("on"));
+      t.classList.add("on");
+      document.getElementById("view-" + t.dataset.view).classList.add("on");
+      if (t.dataset.view === "logs") refreshEvents();
+    });
+
+    // ---- cibles ----
+    function kpis() {
+      const byCat = c => MACHINES.filter(m => m.category === c).length;
+      const tiles = [
+        { label: "Cibles", num: MACHINES.length, cls: "accent", foot: "dans la banque" },
+        { label: "Web", num: byCat("web"), cls: "", foot: "cibles cible-web" },
+        { label: "SSH", num: byCat("ssh"), cls: "", foot: "cibles cible-ssh" },
+        { label: "Attaques", num: Object.keys(SCENARIOS).length, cls: "", foot: "scénarios" },
+      ];
+      document.getElementById("kpis").innerHTML = tiles.map(t =>
+        `<div class="kpi"><div class="label">${t.label}</div><div class="num ${t.cls}">${t.num}</div><div class="foot">${t.foot}</div></div>`).join("");
+    }
+
+    function vmState(m) {
+      const s = STATUS[m.service];
+      if (s && s.machine === m.name && s.running) return { cls: "up", text: "en ligne" };
+      if (s && s.machine === m.name && !s.running) return { cls: "down", text: "arrêtée" };
+      return { cls: "", text: "non déployée" };
+    }
+
+    function statusBadge(m) {
+      const st = vmState(m);
+      return `<span class="badge vmstatus ${st.cls}"><span class="d"></span>${st.text}</span>`;
+    }
+
+    function card(m) {
+      const el = document.createElement("div");
+      el.className = "card"; el.dataset.category = m.category || ""; el.dataset.name = m.name;
+      const tags = (m.tags || []).map(t => `<span class="tag">${esc(t)}</span>`).join("");
+      el.innerHTML = `
+        <div class="thumb">
+          <div class="ico">${ICONS[m.category] || ICONS.web}</div>
+          <div class="badges">
+            ${statusBadge(m)}
+            ${m.source ? `<span class="badge">${esc(m.source)}</span>` : ""}
+            ${tags}
+          </div>
+        </div>
+        <div class="body">
+          <h3>${esc(m.name)}</h3><div class="svc">${esc(m.service)}</div>
+          <div class="summary">${esc(m.summary || "")}</div>
+          <button class="info">ⓘ Détails et attaques</button>
+        </div>`;
+      el.onclick = () => openModal(m);
+      return el;
+    }
+
+    function updateDots() {
+      document.querySelectorAll(".card").forEach(el => {
+        const m = MACHINES.find(x => x.name === el.dataset.name);
+        if (!m) return;
+        const st = vmState(m);
+        const box = el.querySelector(".vmstatus");
+        if (box) { box.className = "badge vmstatus " + st.cls; box.innerHTML = `<span class="d"></span>${st.text}`; }
+      });
+    }
+
+    function openModal(m) {
+      const modal = document.getElementById("modal");
+      const tags = (m.tags || []).map(t => `<span class="tag">${esc(t)}</span>`).join("");
+      const vulns = (m.vulnerabilities || []).map(v => `<li><b>${esc(v.name)}</b> <span>${esc(v.explains || "")}</span></li>`).join("");
+      modal.innerHTML = `
+        <header>
+          <div class="ico">${ICONS[m.category] || ICONS.web}</div>
+          <div><h3>${esc(m.name)}</h3><div class="svc">${esc(m.service)}${m.source ? " · " + esc(m.source) : ""}</div></div>
+          <span style="margin-left:10px">${statusBadge(m)}</span>
+          <button class="x" title="Fermer">×</button>
+        </header>
+        <div class="content">
+          <p class="desc">${esc(m.description || m.summary || "")}</p>
+          <div class="tagrow">${tags}</div>
+          <h4>Vulnérabilités</h4><ul class="vulns">${vulns}</ul>
+          <div class="deploy-row"></div>
+          <h4>Attaques</h4><div class="atklist"></div>
+        </div>`;
+      modal.querySelector(".x").onclick = closeModal;
+
+      const deploy = document.createElement("button");
+      deploy.className = "act wide"; deploy.textContent = "⟫ Déployer la VM";
+      const deployStatus = document.createElement("div"); deployStatus.className = "result";
+      deploy.onclick = () => run(deploy, () => call("/api/deploy", { name: m.name }), {
+        title: `Déploiement de ${m.name}`, start: `Déploiement de ${m.name} en cours…`,
+        ok: r => `Cible ${r.machine} déployée (${r.service}).`,
+      }, deployStatus);
+      const row0 = modal.querySelector(".deploy-row"); row0.appendChild(deploy); row0.appendChild(deployStatus);
+
+      const list = modal.querySelector(".atklist");
+      (m.attacks || []).forEach(name => {
+        const s = SCENARIOS[name] || {};
+        const row = document.createElement("div"); row.className = "atk";
+        row.innerHTML = `<div class="meta"><b>${esc(name)}</b><p>${esc(s.description || "")}</p></div>`;
+        const btn = document.createElement("button"); btn.className = "act attack"; btn.textContent = "Déclencher l'attaque";
+        const status = document.createElement("div"); status.className = "result";
+        btn.onclick = () => run(btn, () => call("/api/scenario", { name }), {
+          title: `Attaque ${name}`, start: `Attaque ${name} en cours…`,
+          ok: () => `${name} terminée, vérité terrain dans lab/runs/.`,
+        }, status);
+        row.appendChild(btn); row.appendChild(status); list.appendChild(row);
+      });
+      document.getElementById("backdrop").classList.add("open");
+    }
+    function closeModal() { document.getElementById("backdrop").classList.remove("open"); }
+    document.getElementById("backdrop").onclick = e => { if (e.target.id === "backdrop") closeModal(); };
+    document.addEventListener("keydown", e => { if (e.key === "Escape") closeModal(); });
+
+    function filters() {
+      const grid = document.getElementById("machines");
+      const cats = ["toutes", ...new Set(MACHINES.map(m => m.category).filter(Boolean))];
+      const box = document.getElementById("filters"); box.innerHTML = "";
+      cats.forEach((c, i) => {
+        const chip = document.createElement("span");
+        chip.className = "chip" + (i === 0 ? " on" : ""); chip.textContent = c;
+        chip.onclick = () => {
+          box.querySelectorAll(".chip").forEach(x => x.classList.remove("on")); chip.classList.add("on");
+          grid.querySelectorAll(".card").forEach(cd => { cd.style.display = (c === "toutes" || cd.dataset.category === c) ? "" : "none"; });
+        };
+        box.appendChild(chip);
+      });
+    }
+
+    // ---- status + events ----
+    async function refreshStatus() {
+      try {
+        const rows = await call("/api/status");
+        STATUS = {}; rows.forEach(r => STATUS[r.service] = r);
+        updateDots();
+      } catch {}
+    }
+
+    function dayLabel(d) {
+      const today = new Date(); const y = new Date(today); y.setDate(today.getDate() - 1);
+      const same = (a, b) => a.toDateString() === b.toDateString();
+      if (same(d, today)) return "Aujourd'hui";
+      if (same(d, y)) return "Hier";
+      return d.toLocaleDateString("fr-FR", { weekday: "long", day: "numeric", month: "long" });
+    }
+    function eventTitle(e) {
+      if (e.kind === "deploy") return e.ok ? `VM <b>${esc(e.name)}</b> déployée` : `Échec déploiement <b>${esc(e.name)}</b>`;
+      return e.ok ? `Attaque <b>${esc(e.name)}</b> lancée` : `Échec attaque <b>${esc(e.name)}</b>`;
+    }
+    async function refreshEvents() {
+      try {
+        const events = await call("/api/events");
+        document.getElementById("logcount").textContent = events.length ? `(${events.length})` : "";
+        const box = document.getElementById("logs");
+        if (!events.length) { box.innerHTML = '<div class="empty">Aucun événement pour l\'instant.</div>'; return; }
+        let html = ""; let lastDay = "";
+        for (const e of events) {
+          const d = new Date(e.ts_ms); const day = dayLabel(d);
+          if (day !== lastDay) { html += `<div class="daysep">${day}</div>`; lastDay = day; }
+          const time = d.toLocaleTimeString("fr-FR", { hour: "2-digit", minute: "2-digit" }).replace(":", "h");
+          const ico = ICONS[e.kind] || ICONS.attack;
+          html += `<div class="logcard ${e.ok ? "ok" : "err"}">
+            <div class="lico">${ico}</div>
+            <div class="lmain"><div class="ltitle">${eventTitle(e)}</div>
+              <div class="lmsg">${esc(e.message || "")}</div></div>
+            <div class="ltime">${time}</div></div>`;
+        }
+        box.innerHTML = html;
+      } catch {}
+    }
+
+    async function load() {
+      const grid = document.getElementById("machines");
+      try {
+        const [ms, scenarios, status] = await Promise.all([
+          call("/api/machines"), call("/api/scenarios"), call("/api/status").catch(() => []),
+        ]);
+        MACHINES = ms; scenarios.forEach(s => SCENARIOS[s.name] = s);
+        STATUS = {}; status.forEach(r => STATUS[r.service] = r);
+        kpis();
+        grid.innerHTML = ""; ms.forEach(m => grid.appendChild(card(m)));
+        filters();
+        refreshEvents();
+      } catch (e) { grid.textContent = "Impossible de charger la banque : " + e.message; }
+    }
+    load();
+    setInterval(refreshStatus, 4000);
+    setInterval(() => { if (document.getElementById("view-logs").classList.contains("on")) refreshEvents(); }, 5000);
+  </script>
+</body>
+</html>

@@ -1,0 +1,27 @@
+{
+  "name": "web_bwapp",
+  "service": "cible-web",
+  "image": "raesene/bwapp",
+  "source": "bWAPP (buggy web application)",
+  "category": "web",
+  "severity": "high",
+  "summary": "bWAPP : une centaine de vulnerabilites web pour s'entrainer, du plus simple au plus retors.",
+  "description": "bWAPP, application PHP/MySQL deliberement buggee, couvrant injections, XSS, SSRF, inclusion de fichiers et mauvaise authentification.",
+  "telemetry": ["/var/log/lab/web/access.log"],
+  "telemetry_ready": false,
+  "tags": ["SQLi", "XSS", "SSTI", "Open redirect"],
+  "vulnerabilities": [
+    { "name": "Injection SQL", "explains": "De nombreux formulaires ne filtrent pas l'entree avant la requete." },
+    { "name": "Injection de template (SSTI)", "explains": "Une entree rendue cote serveur permet d'executer des expressions." },
+    { "name": "Redirection ouverte", "explains": "Un parametre d'URL de redirection n'est pas valide, facilitant le phishing." }
+  ],
+  "attacks": ["web_scan", "sqli_login", "xss_reflected", "ssti", "open_redirect", "default_login"],
+  "misconfigurations": [
+    "niveau de securite bas par defaut",
+    "comptes de demo publics"
+  ],
+  "credentials": [
+    { "user": "bee", "password": "bug", "note": "compte de demo bWAPP, public" }
+  ],
+  "listens": [{ "port": 80, "proto": "tcp" }]
+}

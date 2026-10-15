@@ -1,0 +1,27 @@
+{
+  "name": "web_mutillidae",
+  "service": "cible-web",
+  "image": "citizenstig/nowasp",
+  "source": "OWASP Mutillidae II",
+  "category": "web",
+  "severity": "critical",
+  "summary": "Appli PHP OWASP Mutillidae : des dizaines de failles, niveau de securite reglable.",
+  "description": "OWASP Mutillidae II (NOWASP), application PHP d'entrainement couvrant l'OWASP Top 10 : injections SQL, XSS, LFI, inclusion a distance, injection de commandes.",
+  "telemetry": ["/var/log/lab/web/access.log"],
+  "telemetry_ready": false,
+  "tags": ["SQLi", "XSS", "LFI", "CMDi"],
+  "vulnerabilities": [
+    { "name": "Injection SQL", "explains": "La plupart des pages passent l'entree directement a la base de donnees." },
+    { "name": "Inclusion de fichier local (LFI)", "explains": "Un parametre de page inclut un fichier arbitraire du serveur." },
+    { "name": "XSS stocke", "explains": "Les messages et logs reaffichent l'entree sans echappement." }
+  ],
+  "attacks": ["web_scan", "sqli_login", "sqli_union", "lfi", "path_traversal", "xss_stored", "cmd_injection"],
+  "misconfigurations": [
+    "niveau de securite 'low' par defaut",
+    "affichage des erreurs PHP active"
+  ],
+  "credentials": [
+    { "user": "admin", "password": "adminpass", "note": "compte de demo Mutillidae, public" }
+  ],
+  "listens": [{ "port": 80, "proto": "tcp" }]
+}

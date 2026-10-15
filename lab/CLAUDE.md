@@ -10,3 +10,12 @@ vérité terrain. Voir `lab/README.md`.
   en `external: true` (ils sont créés par `make lab-shared`).
 - Réseau Docker isolé (`internal: true`), aucune attaque vers l'extérieur du labo.
 - Aucun secret réel : mots de passe de test uniquement, documentés comme tels.
+- Tester tout pour de vrai, pas seulement en bouchonné. Après toute
+  modification d'une attaque, d'un payload, d'une cible ou du pipeline, lancer
+  `./run_tests.sh` (unitaires, hors ligne) ET `./integration_test.sh` (chaîne
+  complète sur Docker réel : déploie les cibles, lance toutes les attaques,
+  vérifie vérité terrain et télémétrie). Les deux doivent passer avant de
+  déclarer la tâche finie. Si tu as accès à Docker sur la machine, lance
+  toi-même le test d'intégration réel : ne te contente jamais des tests
+  bouchonnés, qui ne construisent pas les images ni ne font tourner les
+  conteneurs.

@@ -54,10 +54,12 @@ conflits sont rares ; ces habitudes suffisent à les éviter :
 
 - Récupérer le travail des autres avant de commencer et avant de pousser :
   `git pull --rebase`.
-- Petits commits fréquents, un sujet par commit, préfixés par le module :
-  `parsers: parse auth.log failed password`.
+- Petits commits fréquents, un sujet par commit, en français, préfixés par le
+  module : `parsers: ajoute le parsing des échecs de mot de passe d'auth.log`.
 - Lancer `make test` et `make lint` avant de pousser : on ne pousse pas de code
   qui casse le build. Ces commandes tournent dans Docker, rien d'autre à installer.
+- Avec Claude Code, les hooks TDD du projet (`.claude/settings.json`) demandent
+  `node` dans le PATH. Leurs tests : `node --test .claude/hooks/tests/*.test.js`.
 - Un commit ne touche qu'un seul domaine. Un changement de contrat est un
   commit à part, annoncé aux deux autres.
 
@@ -66,11 +68,35 @@ conflits sont rares ; ces habitudes suffisent à les éviter :
 Un tableau GitHub Projects (À faire / En cours / Fini). On s'assigne une tâche
 avant de commencer, pour savoir à tout moment qui fait quoi.
 
+## Journal des agents
+
+Le dossier `log_agent/` contient un journal par personne
+(`log_agent/<prenom>.md`). L'IA de chacun y ajoute une entrée à la fin de
+chaque tâche : ce qui a été fait, les fichiers touchés, les décisions prises et
+ce qui reste à faire. On peut ainsi voir à tout moment ce que font les agents
+des autres. Chacun n'écrit que dans son propre fichier. Le format est dans
+[`log_agent/README.md`](log_agent/README.md).
+
+## Docs à jour
+
+Une modification (code, règle, contrat, organisation) n'est finie que quand
+toutes les docs qui en parlent sont à jour : `README.md`, `CONTRIBUTING.md`, les
+`CLAUDE.md`, et `docs/guide-claude-chat.md` pour ceux qui utilisent Claude dans
+le navigateur. Une règle ajoutée dans `CLAUDE.md` doit aussi être ajoutée au
+guide, sinon les utilisateurs du navigateur ne la voient jamais.
+
+Le `README.md` reste concis. Le détail (conception d'un module, choix
+techniques, procédures) va dans un document à part, `docs/<sujet>.md` ou le
+`README.md` du dossier concerné, avec un lien depuis le `README.md` racine.
+
 ## Travailler avec une IA
 
 - Claude Code lit automatiquement `CLAUDE.md` à la racine et celui du dossier
   dans lequel il travaille. Ces fichiers sont versionnés et communs à tous.
 - Pour Claude utilisé dans le navigateur (claude.ai), voir
   [`docs/guide-claude-chat.md`](docs/guide-claude-chat.md).
+- L'IA ne lance aucune commande git et ne prépare pas le commit : elle suggère
+  seulement le message de commit. C'est vous qui
+  faites `git pull --rebase`, `git add`, `git commit` et `git push`.
 - Relisez toujours le diff avant de commiter : une IA a tendance à « améliorer »
   du code hors de son périmètre.

@@ -1,0 +1,38 @@
+# Lab: deliberately vulnerable targets and an attacker box, on an isolated
+# network with no Internet access. The network and log volume are shared with
+# the SIEM and created by `make lab-shared` from the repo root (see
+# contracts/lab.md), hence declared external here.
+#
+# Deploy a target from the bank with ./deploy.sh <machine>; the build context
+# is swapped per machine through the *_BANK_DIR variables below.
+name: siem-purple-lab
+
+services:
+  cible-ssh:
+    build:
+      context: ${SSH_BANK_DIR:-./bank/ssh_weak_password}
+    networks: [lab]
+    volumes:
+      - logs:/var/log/lab
+
+  cible-web:
+    build:
+      context: ${WEB_BANK_DIR:-./bank/web_dir_listing}
+    networks: [lab]
+    volumes:
+      - logs:/var/log/lab
+
+  attaquant:
+    build:
+      context: ./attacker
+    networks: [lab]
+
+networks:
+  lab:
+    name: siem-purple-lab
+    external: true
+
+volumes:
+  logs:
+    name: siem-purple-lab-logs
+    external: true

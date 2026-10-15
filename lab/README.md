@@ -1,7 +1,13 @@
 # Labo de test
 
 Faute de harness offensif, le labo fournit des cibles et des scénarios
-d'attaque scriptés pour alimenter et évaluer le SIEM.
+d'attaque scriptés pour alimenter et évaluer le SIEM. On déploie une machine
+volontairement mal configurée depuis une banque, puis on lance une attaque
+prédéfinie contre elle. Chaque attaque écrit sa vérité terrain, que le scoreur
+lira ensuite.
+
+Tout se passe sur un réseau Docker isolé (`internal`, sans accès Internet) et
+n'utilise que des mots de passe factices.
 
 ## Cibles prévues (Docker Compose, réseau isolé)
 
@@ -9,14 +15,106 @@ d'attaque scriptés pour alimenter et évaluer le SIEM.
 |---|---|---|
 | `cible-ssh` | Serveur Linux avec sshd | `auth.log` |
 | `cible-web` | Serveur web (nginx) | logs d'accès |
-| `cible-poste` | Poste Linux « utilisateur » | processus, connexions sortantes |
+| `cible-poste` | Poste Linux « utilisateur » | processus, connexions sortantes (à venir) |
 | `attaquant` | Machine d'où partent les scénarios | aucune (n'est pas observée) |
 
 Les logs des cibles sont exposés au SIEM par un volume partagé, et le réseau du
 labo est visible par libpcap. Noms et chemins : voir `contracts/lab.md`.
 
+## Banque de machines
+
+`bank/` contient une machine mal configurée par sous-dossier (manifeste
+`machine.json` + `Dockerfile`, ou un champ `image` pour réutiliser une banque
+existante comme DVWA ou OWASP Juice Shop). Le format et la liste sont dans
+[`bank/README.md`](bank/README.md). Déployer une machine :
+
+```
+./deploy.sh ssh_weak_password     # construit et lance la cible
+./machine_cli.py list             # voir la banque
+```
+
 ## Scénarios
 
-Un script par technique dans `scenarios/` (balayage de ports, brute force SSH,
-scan web, etc.). Chaque exécution lance l'attaque depuis `attaquant` et écrit
-la vérité terrain dans `runs/<date>/ground-truth.jsonl` (ignoré par git).
+Une vingtaine de techniques sont définies dans `lib/scenario.py` (SSH et réseau :
+`ssh_bruteforce`, `ssh_user_enum`, `port_scan`… ; web : `web_scan`, `sqli_login`,
+`xss_reflected`, `lfi`, `cmd_injection`, `ssti`, `xxe`…). La logique d'un
+scénario (commande à lancer, vérité terrain attendue, mesure de la fenêtre de
+temps) est testée ; `run_scenario.py` n'y ajoute que l'I/O réelle (IP de
+l'attaquant, lancement via `docker compose exec`). Les attaques web passent par
+une charge générique `attacker/attacks/http_probe.sh <mode>`. La charge est
+embarquée dans l'image attaquante (`attacker/attacks/`). La vérité terrain part
+dans `runs/<date>/ground-truth.jsonl` (ignoré par git).
+
+```
+python3 run_scenario.py web_scan          # n'importe quelle technique du registre
+python3 run_scenario.py ssh_bruteforce
+ATTEMPTS=50 python3 run_scenario.py ssh_bruteforce
+```
+
+`scenarios/ssh_bruteforce.sh` et `scenarios/port_scan.sh` sont de simples
+raccourcis d'exemple ; `run_scenario.py <technique>` lance n'importe quel
+scénario du registre.
+
+## Page de contrôle
+
+Pour piloter le labo depuis le navigateur plutôt qu'en ligne de commande :
+
+```
+./start.sh                        # http://127.0.0.1:8090 (recommandé)
+python3 control/server.py         # juste la page, sans (re)démarrer l'attaquant
+```
+
+La page a deux onglets. **Cibles** : chaque cible en carte, avec sa vignette,
+sa sévérité, une pastille verte/rouge qui dit si la VM est en ligne, et un
+clic ouvre un modal pour la déployer et lancer ses attaques. **Logs** : le
+journal du labo, un événement par carte horodatée (VM déployée, attaque lancée,
+échecs), groupé par jour et rafraîchi tout seul. Le service ne
+dépend que de la bibliothèque standard de
+Python et tourne sur l'hôte, à côté de Docker, en écoutant sur localhost. Il
+appelle `deploy.sh` et les scénarios ; les noms sont validés contre la banque
+et une liste blanche de scénarios avant toute exécution. C'est une page propre
+au labo, volontairement séparée du dashboard du SIEM : l'attaquant et le juge
+restent distincts.
+
+## Déroulé complet
+
+Une seule commande, qui crée le réseau et le volume partagés si besoin, démarre
+l'attaquant et ouvre la page de contrôle :
+
+```
+./start.sh                           # puis http://127.0.0.1:8090
+```
+
+En ligne de commande si tu préfères : `./deploy.sh <machine>` puis
+`python3 run_scenario.py <technique>`. Le réseau et le volume sont créés automatiquement
+(`ensure_shared.sh`, équivalent de `make lab-shared`), rien à lancer à la main.
+
+## Tests
+
+Deux niveaux, les deux obligatoires :
+
+```
+./run_tests.sh          # tests unitaires, hors ligne (bibliothèque standard, Docker bouchonné)
+./integration_test.sh   # chaîne complète sur Docker réel : toutes les attaques + télémétrie
+```
+
+**Règle : on teste tout, pour de vrai, pas seulement en bouchonné.** Après
+toute modification d'une attaque, d'un payload, d'une cible ou du pipeline,
+lancer `./integration_test.sh` en plus de `./run_tests.sh`, et tout doit passer.
+Le test d'intégration déploie une vraie cible SSH et une vraie cible web, lance
+chaque scénario du registre, et vérifie que chacun écrit sa vérité terrain et
+que la télémétrie arrive bien (`auth.log`, `access.log`).
+
+Les tests unitaires (Docker bouchonné) ne sont qu'un filet rapide : ils ne
+construisent pas les images ni ne font tourner les conteneurs, donc ils ne
+peuvent pas prouver que la chaîne marche. Une tâche n'est finie que quand le
+test d'intégration réel est vert. Un assistant IA qui a accès à Docker sur la
+machine lance lui-même ce test réel, il ne se contente jamais du bouchonné.
+
+Le cœur du labo est en Python testé (`lib/`, `control/`) : chargement et
+validation de la banque, écriture conforme de la vérité terrain, contexte de
+run, orchestration des attaques (quelle commande, quelle vérité terrain, quelle
+fenêtre de temps) et garde-fous de l'API de contrôle. Ce qui reste hors tests
+est volontairement réduit à l'irréductible : l'appel réseau réel (sshpass,
+nmap) et la couche Docker (Dockerfiles, `docker-compose.yml`), qui se vérifient
+en lançant le labo.

@@ -52,5 +52,12 @@ Thumbs.db
 # Rapports d'audit
 audits/
 
-# Configuration Claude locale
-.claude/
+# Configuration Claude locale (sauf les hooks TDD et skills partagés)
+.claude/*
+!.claude/settings.json
+!.claude/hooks/
+!.claude/skills/
+
+# État local de la page de contrôle du labo
+lab/control/events.jsonl
+lab/control/state.json

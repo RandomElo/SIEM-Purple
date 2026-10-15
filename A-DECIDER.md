@@ -25,7 +25,7 @@ concerné.
 | #   | Question                                                              | Proposition                                                         | Décision |
 | --- | --------------------------------------------------------------------- | ------------------------------------------------------------------- | -------- |
 | 2.1 | Ajouter une CI GitHub Actions (build, tests, lint à chaque push) ?    | Oui, sans bloquer les push : elle signale seulement                 |          |
-| 2.2 | Langue des commits                                                    | Anglais, préfixés par le module (`parsers: ...`)                    |          |
+| 2.2 | Langue des commits                                                    | Français, préfixés par le module (`parsers: ...`)                   |          |
 | 2.3 | Nomenclature des fichiers et fonctions                                | Celle de `CLAUDE.md`                                                |          |
 | 2.4 | Style C                                                               | `.clang-format` actuel (LLVM, indentation 4, 100 colonnes)          |          |
 | 2.5 | Règles clang-tidy                                                     | `.clang-tidy` actuel (analyzer, bugprone, performance, portability) |          |

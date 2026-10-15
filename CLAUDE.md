@@ -21,7 +21,13 @@ Projet à trois développeurs travaillant en parallèle, chacun avec son IA. Lir
 ## Méthode
 
 - TDD strict : écrire le test qui échoue, puis le minimum de code pour le faire
-  passer, puis nettoyer. Montrer le test avant l'implémentation.
+  passer, puis nettoyer. Montrer le test avant l'implémentation. Ça vaut pour
+  tout : backend, frontend, labo, scripts, Dockerfile, compose, VM. Méthode par
+  partie du dépôt : skill `tdd` (`.claude/skills/tdd/SKILL.md`). Les hooks de
+  `.claude/settings.json` le font respecter : un rappel à chaque prompt, et un
+  refus d'écrire du code de production tant qu'aucun test n'a été écrit ou lancé
+  depuis le dernier prompt. Seul le développeur peut lever la règle, en écrivant
+  « sans tdd » dans son prompt.
 - Utiliser les fixtures de `contracts/fixtures/` plutôt que de dépendre du code
   d'un autre module (par exemple, la détection ne dépend pas des parsers).
 - Lancer `make test` et `make lint` avant de déclarer une tâche terminée. Toutes
@@ -31,6 +37,36 @@ Projet à trois développeurs travaillant en parallèle, chacun avec son IA. Lir
   `CMakeLists.txt` (exemple en commentaire dans chaque module).
 - Une nouvelle dépendance système (paquet apt) se demande à trois, car elle
   modifie `backend/Dockerfile`.
+
+## Documentation à jour
+
+Un changement de code ou de doc n'est terminé que lorsque toutes les docs qui
+en parlent sont à jour. Avant de conclure, chercher (`grep`) ce qui mentionne
+le sujet modifié, au minimum :
+
+- `README.md` et `CONTRIBUTING.md` ;
+- les `CLAUDE.md` concernés (racine et dossiers) ;
+- `docs/guide-claude-chat.md`, seule doc lue par ceux qui utilisent Claude
+  dans le navigateur : toute règle ajoutée ici doit aussi y figurer ;
+- `lab/README.md`, `contracts/README.md`, `A-DECIDER.md` si le sujet les touche.
+
+Le `README.md` reste concis : il présente le projet, la répartition, les
+contrats et le démarrage, puis renvoie vers le détail. Une explication longue
+(conception d'un module, choix techniques, procédure) va dans un document à
+part, `docs/<sujet>.md` ou le `README.md` du dossier concerné (`lab/README.md`,
+`contracts/README.md`…), avec un lien depuis le `README.md` racine.
+
+Les mettre à jour dans la même tâche. Si une de ces docs est un fichier partagé
+ou appartient à un autre domaine, la modification reste soumise aux règles de
+périmètre : la proposer et le signaler au lieu de la faire en silence.
+
+## Journal de l'agent (`log_agent/`)
+
+Chaque développeur a son journal : `log_agent/<prenom>.md` (en minuscules, sans
+accents). À la fin de chaque tâche, ajouter une entrée en bas du journal de la
+personne avec qui tu travailles, au format décrit dans `log_agent/README.md`.
+Ne jamais modifier le journal d'un autre. Le journal se commite avec la tâche
+qu'il décrit.
 
 ## Style C
 
@@ -100,8 +136,14 @@ Les champs JSON reçus de l'API gardent le `snake_case` du contrat
 
 ## Git
 
-- L'équipe pousse directement sur `main`. Faire `git pull --rebase` avant de
-  commencer et avant de pousser.
-- Commits petits et ciblés, en anglais, préfixés par le module
-  (`parsers: add auth.log failed password parsing`), un seul
-  domaine par commit. Ne pas pousser sans accord.
+- Interdit à l'IA : n'exécuter aucune commande git (ni `pull`, `add`, `commit`,
+  `push`, ni même `status` ou `diff`), et ne pas préparer le commit (pas de
+  fichiers indexés). C'est l'utilisateur qui fait tout git lui-même.
+- À la fin d'une tâche, l'IA se contente de suggérer le message de commit,
+  sans lister les fichiers à inclure.
+- L'équipe pousse directement sur `main`. Rappeler à l'utilisateur de faire
+  `git pull --rebase` avant de commencer et avant de pousser.
+- Les messages suggérés suivent la convention : en français, préfixés par le
+  nom du module (`parsers: ajoute le parsing des échecs de mot de passe d'auth.log`),
+  un seul domaine par commit. Si la tâche touche plusieurs domaines, suggérer
+  un commit par domaine.

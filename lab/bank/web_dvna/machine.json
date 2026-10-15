@@ -1,0 +1,27 @@
+{
+  "name": "web_dvna",
+  "service": "cible-web",
+  "image": "appsecco/dvna",
+  "source": "DVNA (Damn Vulnerable NodeJS App)",
+  "category": "web",
+  "severity": "high",
+  "summary": "Appli Node.js vulnerable illustrant l'OWASP Top 10 cote JavaScript.",
+  "description": "DVNA, application Node.js/Express deliberement vulnerable : injections, controle d'acces casse, desserialisation, dependances a risque.",
+  "telemetry": ["/var/log/lab/web/access.log"],
+  "telemetry_ready": false,
+  "tags": ["SQLi", "IDOR", "Upload", "Deserialization"],
+  "vulnerabilities": [
+    { "name": "Injection SQL", "explains": "Les requetes ORM sont contournables par une entree malveillante." },
+    { "name": "Reference directe non securisee (IDOR)", "explains": "Les objets sont accessibles par identifiant sans verification de proprietaire." },
+    { "name": "Upload non filtre", "explains": "Un fichier arbitraire peut etre deverse puis servi." }
+  ],
+  "attacks": ["web_scan", "sqli_login", "idor_enum", "file_upload_webshell", "http_login_bruteforce"],
+  "misconfigurations": [
+    "secret de session faible",
+    "dependances npm connues comme vulnerables"
+  ],
+  "credentials": [
+    { "user": "admin@dvna.test", "password": "admin123", "note": "compte de test, factice" }
+  ],
+  "listens": [{ "port": 9090, "proto": "tcp" }]
+}

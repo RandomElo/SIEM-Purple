@@ -1,0 +1,60 @@
+"""Integration test for the machine_cli used by deploy.sh."""
+
+import json
+import subprocess
+import sys
+import tempfile
+import unittest
+from pathlib import Path
+
+CLI = Path(__file__).resolve().parents[2] / "machine_cli.py"
+
+
+def _write_ssh_machine(bank: Path):
+    machine_dir = bank / "ssh_weak_password"
+    machine_dir.mkdir(parents=True)
+    (machine_dir / "machine.json").write_text(
+        json.dumps(
+            {
+                "name": "ssh_weak_password",
+                "service": "cible-ssh",
+                "description": "x",
+                "telemetry": ["/var/log/lab/ssh/auth.log"],
+                "misconfigurations": [],
+                "credentials": [],
+                "listens": [],
+            }
+        ),
+        encoding="utf-8",
+    )
+    (machine_dir / "Dockerfile").write_text("FROM scratch\n", encoding="utf-8")
+
+
+def _run(args):
+    return subprocess.run(
+        [sys.executable, str(CLI), *args], capture_output=True, text=True
+    )
+
+
+class TestMachineCliResolve(unittest.TestCase):
+    def test_resolve_prints_shell_assignments(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            bank = Path(tmp) / "bank"
+            _write_ssh_machine(bank)
+            result = _run(["resolve", "ssh_weak_password", "--bank", str(bank)])
+            self.assertEqual(result.returncode, 0, result.stderr)
+            self.assertIn("MACHINE_SERVICE=cible-ssh", result.stdout)
+            self.assertIn("MACHINE_NAME=ssh_weak_password", result.stdout)
+            self.assertIn("ssh_weak_password", result.stdout)  # context path
+
+    def test_resolve_unknown_machine_fails(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            bank = Path(tmp) / "bank"
+            _write_ssh_machine(bank)
+            result = _run(["resolve", "nope", "--bank", str(bank)])
+            self.assertNotEqual(result.returncode, 0)
+            self.assertIn("ssh_weak_password", result.stderr)  # lists available
+
+
+if __name__ == "__main__":
+    unittest.main()

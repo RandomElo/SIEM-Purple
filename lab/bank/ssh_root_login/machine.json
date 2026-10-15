@@ -1,0 +1,27 @@
+{
+  "name": "ssh_root_login",
+  "service": "cible-ssh",
+  "source": "SIEM-Purple",
+  "category": "ssh",
+  "severity": "critical",
+  "summary": "Serveur SSH qui autorise la connexion root par mot de passe, avec un mot de passe root faible.",
+  "description": "Variante SSH ou le compte root se connecte directement par mot de passe. Une attaque reussie donne tout de suite les privileges maximaux. Cible des scenarios de brute force.",
+  "telemetry": ["/var/log/lab/ssh/auth.log"],
+  "telemetry_ready": true,
+  "tags": ["Root login", "Weak creds", "No throttle"],
+  "vulnerabilities": [
+    { "name": "Connexion root directe", "explains": "PermitRootLogin yes : le compte le plus privilegie est exposé au reseau." },
+    { "name": "Mot de passe root faible", "explains": "Le mot de passe root est court et devinable." },
+    { "name": "Pas de limitation", "explains": "Aucune temporisation entre tentatives, le brute force n'est pas ralenti." }
+  ],
+  "attacks": ["ssh_root_bruteforce", "ssh_bruteforce", "ssh_user_enum", "port_scan"],
+  "misconfigurations": [
+    "PermitRootLogin yes",
+    "PasswordAuthentication yes",
+    "mot de passe root faible"
+  ],
+  "credentials": [
+    { "user": "root", "password": "root1234", "note": "mot de passe de test, factice" }
+  ],
+  "listens": [{ "port": 22, "proto": "tcp" }]
+}

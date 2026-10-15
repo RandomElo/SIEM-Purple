@@ -1,0 +1,445 @@
+# Journal de l'agent : Eloi
+
+## 2026-10-15 : boucle purple team et place du harness dans le README
+
+- Demande : préciser que la finalité est le harness et corriger la boucle
+  purple team (le rapport repart vers le harness).
+- Fait : schéma de la boucle refait (le rapport du scoreur revient au harness,
+  qui ajuste ses techniques et relance), ajout de la section « Le harness,
+  finalité du projet », ligne Labo du tableau de répartition précisée.
+- Fichiers : `README.md`.
+- Décisions : le SIEM reste fixe pendant la boucle pour pouvoir comparer les
+  campagnes entre elles. Aucun responsable inscrit, la répartition n'est pas
+  encore décidée.
+- À faire / à signaler : fichier partagé, à valider avec les deux autres.
+
+## 2026-10-15 : règles de journal des agents et de docs à jour
+
+- Demande : ajouter un journal par personne dans `log_agent/` et la règle de
+  mettre à jour toutes les docs, y compris le guide pour Claude dans le
+  navigateur.
+- Fait : règles ajoutées dans `CLAUDE.md` et `CONTRIBUTING.md`, guide navigateur
+  complété (instructions du projet et étapes de chaque tâche), mention du
+  dossier dans le `README.md`, format du journal décrit dans
+  `log_agent/README.md`.
+- Fichiers : `CLAUDE.md`, `CONTRIBUTING.md`, `README.md`,
+  `docs/guide-claude-chat.md`, `log_agent/README.md`, `log_agent/eloi.md`.
+- Décisions : les journaux sont versionnés (pour que chacun voie ce que font
+  les agents des autres) ; une entrée par tâche, ajoutée en bas, jamais réécrite.
+- À faire / à signaler : `CLAUDE.md`, `CONTRIBUTING.md` et `README.md` sont des
+  fichiers partagés, à valider avec les deux autres. Ceux qui utilisent
+  claude.ai doivent mettre à jour les connaissances et les instructions de leur
+  Projet.
+
+## 2026-10-15 : interdire git à l'IA
+
+- Demande : interdire à l'IA de pousser ou de préparer un commit, elle ne fait
+  que suggérer le message.
+- Fait : section Git de `CLAUDE.md` réécrite (aucune commande git, pas de
+  fichiers indexés, suggestion du message et des fichiers), règle ajoutée dans
+  `CONTRIBUTING.md` et dans les instructions du guide navigateur.
+- Fichiers : `CLAUDE.md`, `CONTRIBUTING.md`, `docs/guide-claude-chat.md`,
+  `log_agent/eloi.md`.
+- Décisions : l'interdiction couvre aussi les commandes en lecture seule
+  (`status`, `diff`) ; si une tâche touche plusieurs domaines, l'IA suggère un
+  commit par domaine.
+- À faire / à signaler : fichiers partagés, à valider avec les deux autres.
+  Les utilisateurs de claude.ai doivent recoller les instructions de leur Projet.
+
+## 2026-10-15 : messages de commit en français
+
+- Demande : les messages de commit doivent être en français.
+- Fait : convention de commit passée en français (préfixe du module conservé)
+  dans `CLAUDE.md`, `CONTRIBUTING.md`, le guide navigateur et la proposition 2.2
+  de `A-DECIDER.md`. Le code reste en anglais.
+- Fichiers : `CLAUDE.md`, `CONTRIBUTING.md`, `docs/guide-claude-chat.md`,
+  `A-DECIDER.md`, `log_agent/eloi.md`.
+- Décisions : le préfixe reste le nom du module (`parsers:`), seul le texte
+  passe en français.
+- À faire / à signaler : point 2.2 de `A-DECIDER.md` à trancher à trois.
+
+## 2026-10-15 : README concis, détail dans des docs à part
+
+- Demande : le README doit rester concis, le détail va dans un autre document.
+- Fait : règle ajoutée dans `CLAUDE.md` (section « Documentation à jour »),
+  `CONTRIBUTING.md` (section « Docs à jour ») et dans les instructions du guide
+  navigateur.
+- Fichiers : `CLAUDE.md`, `CONTRIBUTING.md`, `docs/guide-claude-chat.md`,
+  `log_agent/eloi.md`.
+- Décisions : le détail va dans `docs/<sujet>.md` ou dans le `README.md` du
+  dossier concerné, avec un lien depuis le `README.md` racine.
+- À faire / à signaler : le `README.md` actuel n'applique pas encore la règle
+  (sections détaillées sur la détection, le scoreur, le TDD et la pile
+  technique), à alléger si l'équipe est d'accord.
+
+## 2026-10-15 : plus de liste de fichiers avec le commit suggéré
+
+- Demande : ne pas indiquer les fichiers à inclure dans le commit.
+- Fait : l'IA suggère seulement le message de commit, règle corrigée dans
+  `CLAUDE.md`, `CONTRIBUTING.md` et le guide navigateur.
+- Fichiers : `CLAUDE.md`, `CONTRIBUTING.md`, `docs/guide-claude-chat.md`,
+  `log_agent/eloi.md`.
+- Décisions : aucune.
+- À faire / à signaler : les utilisateurs de claude.ai doivent recoller les
+  instructions de leur Projet.
+
+## 2026-10-15 : labo TDD (banque de cibles, attaques, page de contrôle)
+
+- Demande : labo en TDD permettant de déployer une cible depuis une banque de
+  machines mal configurées et de l'attaquer avec un script prédéfini, pilotable
+  depuis une page web (décidé : page propre au labo, pas le dashboard SIEM).
+- Fait :
+  - Cœur Python testé (stdlib unittest, 34 tests) : `lib/machine_bank.py`
+    (banque + validation), `lib/ground_truth.py` (écriture conforme à
+    `contracts/ground-truth.md`), `lib/run_context.py`, CLIs `record_action.py`
+    et `machine_cli.py`, et `control/` (routeur + actions avec liste blanche).
+  - Banque : `bank/ssh_weak_password` (cible-ssh) et `bank/web_dir_listing`
+    (cible-web), manifeste + Dockerfile chacun.
+  - Déploiement : `deploy.sh` ; scénarios hôte `scenarios/ssh_bruteforce.sh` et
+    `scenarios/port_scan.sh` ; charges `attacker/attacks/*.sh` ; `attacker/`.
+  - `docker-compose.yml` du labo (réseau/volume externes de `make lab-shared`).
+  - Page de contrôle `control/server.py` + `control/static/index.html`
+    (localhost, stdlib), bouton Déployer / Lancer.
+  - `run_tests.sh`, `bank/README.md`, `lab/README.md` mis à jour.
+- Décisions : attaques en liste blanche côté serveur (pas d'exécution de nom
+  arbitraire) ; IP attaquant lue à l'exécution ; cible-poste reportée (banque
+  sans machine poste pour l'instant).
+- À faire / à signaler :
+  - couche Docker/bash non exécutée ici (pas de Docker dans l'environnement),
+    à valider en lançant le labo.
+  - Proposer à trois d'ajouter une cible `make lab-test` au `Makefile` (fichier
+    partagé) pour brancher les tests du labo sur la CI.
+  - Reste dans le périmètre `lab/` ; aucun contrat ni fichier partagé modifié.
+
+## 2026-10-15 : l'orchestration des attaques passe en TDD
+
+- Demande : la majorité du labo doit être en TDD, y compris la logique
+  d'attaque (pas seulement la banque et la vérité terrain).
+- Fait : logique des scénarios extraite du bash vers `lib/scenario.py`, testée
+  (registre, construction de la commande, mesure de la fenêtre, écriture de la
+  vérité terrain) via un lanceur d'attaque et une horloge injectés. Entrée hôte
+  fine `run_scenario.py` (seule l'I/O Docker y reste non testée) ; les
+  `scenarios/*.sh` deviennent de simples raccourcis. Liste blanche du serveur
+  branchée sur le registre. `record_action.py` et son test supprimés (remplacés
+  par `run_scenario.py`, plus de code mort).
+- Fichiers : `lib/scenario.py`, `lib/tests/test_scenario.py`, `run_scenario.py`,
+  `scenarios/*.sh`, `control/actions.py`, `lab/README.md` ; suppression de
+  `record_action.py` et `lib/tests/test_record_action.py`.
+- Décisions : seul l'appel réseau réel (sshpass, nmap) et la couche Docker
+  restent hors tests unitaires, car irréductiblement I/O. 40 tests au total.
+- À faire / à signaler : périmètre `lab/` uniquement, aucun contrat touché.
+
+## 2026-10-15 : plus de cibles (banques existantes) et page en cartes
+
+- Demande : charger plus de machines/attaques en réutilisant des banques
+  existantes, et une page en cartes avec vignettes expliquant la vuln, le survol
+  proposant de lancer la VM.
+- Fait :
+  - Manifeste étendu (TDD) : champ `image` (cible tirée d'une banque existante
+    au lieu d'un Dockerfile) + champs de carte (`source`, `category`, `severity`,
+    `summary`, `vulnerabilities`, `attacks`, `telemetry_ready`). Validation
+    « image OU Dockerfile », et test croisé « chaque attaque listée existe dans
+    le registre des scénarios ».
+  - Nouvelles machines : `web_dvwa` (image DVWA) et `web_juice_shop` (image
+    OWASP Juice Shop) ; `ssh_weak_password` et `web_dir_listing` enrichies.
+  - Nouveau scénario testé `web_scan` (+ payload `attacker/attacks/web_scan.sh`,
+    nikto/curl) ; `deploy.sh` gère les cibles par image (docker run sur le réseau
+    du labo) ; `machine_cli` expose `MACHINE_IMAGE` ; `list_machines` renvoie les
+    champs de carte.
+  - Page `control/static/index.html` refaite en cartes : vignette par catégorie,
+    badges source/sévérité, liste des vulnérabilités, overlay au survol
+    (Déployer cette VM + boutons d'attaque), badge de télémétrie.
+  - Aperçu hors ligne autonome : ~/demo-claude/SIEM-Purple/controle-preview.html.
+- Fichiers : `lib/machine_bank.py` (+test), `lib/scenario.py` (+test),
+  `bank/*/machine.json` (2 nouvelles + 2 enrichies), `attacker/attacks/web_scan.sh`,
+  `attacker/Dockerfile`, `deploy.sh`, `machine_cli.py`, `control/actions.py`,
+  `control/static/index.html`, `lib/tests/test_machine_cli.py`, `lab/README.md`,
+  `bank/README.md`. 45 tests au total.
+- Décisions : les images externes sont déployables et attaquables mais
+  `telemetry_ready:false` tant qu'un adaptateur de logs n'est pas branché vers
+  /var/log/lab/ (travail à part signalé). Images DVWA/Juice Shop = cibles
+  d'entraînement publiques, réseau isolé.
+- À faire / à signaler : périmètre `lab/`, aucun contrat touché ; couche Docker
+  (docker run des images, payloads réseau) non exécutée ici, à valider en labo ;
+  adaptateur de logs pour les cibles externes à prévoir.
+
+## 2026-10-15 : dashboard tech pour la page de contrôle + registre de commits
+
+- Demande : rendre l'interface plus belle façon dashboard tech ; créer un
+  dossier `.claude/` qui enregistre les propositions de commit (elles
+  s'accumulaient car rien n'est poussé).
+- Fait : page `control/static/index.html` refaite en dashboard (barre de titre,
+  tuiles de stats cibles/prêtes/à brancher/attaques, filtres par catégorie,
+  cartes soignées avec survol, console horodatée) en suivant le skill dataviz
+  (sévérité traitée en statut avec libellé). Aperçu hors ligne regénéré dans
+  ~/demo-claude/SIEM-Purple/. Registre `.claude/commits.md` créé (ignoré par
+  git) listant les commits en attente.
+- Fichiers : `control/static/index.html`, `.claude/commits.md` (hors dépôt),
+  ~/demo-claude/SIEM-Purple/controle-preview.html (hors dépôt).
+- Décisions : désormais les propositions de commit vivent dans
+  `.claude/commits.md`, plus de nom neuf à chaque réponse (noté en mémoire).
+- À faire / à signaler : 45 tests toujours verts ; rendu visuel à ouvrir dans
+  le navigateur pour validation finale.
+
+## 2026-10-15 : 10 cibles, 22 attaques, vignettes de vulns et contraste
+
+- Demande : ~10 cibles et ~20 attaques, une petite description par VM, vignettes
+  des vulns en haut à droite des cartes, et contraste soigné (+ bordure bizarre
+  de la puce de filtre à corriger).
+- Fait :
+  - Registre porté à 22 scénarios (SSH/réseau + 15 attaques web via une charge
+    générique `http_probe.sh <mode>`), ajout en TDD ; champ `tags` ajouté au
+    modèle de machine (TDD) et exposé par l'API.
+  - Banque portée à 10 cibles : + `ssh_root_login` et `web_verbose_errors`
+    (builds locaux, Dockerfiles) + `web_webgoat`, `web_mutillidae`, `web_bwapp`,
+    `web_dvna` (images d'entraînement connues). Descriptions, vulnérabilités et
+    `tags` renseignés ; attaques par machine curées (toutes dans le registre,
+    vérifié par test).
+  - Charges `ssh_user_enum.sh`, `service_version_scan.sh`, `http_probe.sh`.
+  - UI : vignettes de vulns (`.tag`) en haut à droite, contraste relevé
+    (`--mut`/`--dim`/`--ink`), puce de filtre refaite en pleine quand active
+    (plus de double bordure), overlay défilable pour les machines à beaucoup
+    d'attaques. Mention de télémétrie retirée de l'interface (demande
+    précédente), le détail reste dans `lab/TODO.md`.
+  - `lab/TODO.md` créé (backlog du labo) ; aperçu hors ligne regénéré.
+- Fichiers : `lib/scenario.py`, `lib/machine_bank.py`, `control/actions.py`,
+  `control/static/index.html`, `attacker/attacks/*.sh`, `bank/*` (6 nouvelles
+  machines + 4 enrichies), `lib/tests/*`, `lab/README.md`, `bank/README.md`,
+  `lab/TODO.md`. 48 tests.
+- Décisions : attaques web mutualisées derrière un seul payload paramétré par
+  mode ; images externes `telemetry_ready:false` tant qu'un adaptateur de logs
+  n'est pas branché (dans le TODO).
+- À faire / à signaler : vérifier les tags d'images externes au premier pull ;
+  couche Docker non exécutée ici.
+
+## 2026-10-15 : modal d'attaque, logs persistants, fond aplati
+
+- Demande : remplacer le survol (trop chargé, empêche de lancer l'attaque après
+  déploiement) par un modal par machine (déployer + chaque attaque avec une
+  phrase et un bouton), carte compacte avec « détails », sauvegarder les logs,
+  corriger le fond en dégradé.
+- Fait : phrase de présentation ajoutée à chaque scénario (TDD) et exposée par
+  `GET /api/scenarios` (route + `list_scenarios`, TDD). UI : cartes compactes +
+  bouton « Détails et attaques » ouvrant un modal (présentation, vulns, bouton
+  Déployer, liste d'attaques avec phrase + « Déclencher l'attaque »). Survol
+  supprimé. Fond aplati (plus de dégradés radiaux). Logs console persistés en
+  localStorage + bouton vider. Aperçu regénéré.
+- Fichiers : `lib/scenario.py` (+test), `control/actions.py` (+test),
+  `control/router.py` (+test), `control/static/index.html`.
+- À faire / à signaler : 51 tests ; rendu à ouvrir dans le navigateur.
+
+## 2026-10-15 : erreurs de démarrage propres + test du serveur
+
+- Demande : corriger les erreurs au démarrage/lancement ; tout doit être en TDD.
+- Fait (TDD) : `LabActionError` (sous-classe de ValueError) ; `deploy` et
+  `run_scenario` rattrapent l'absence de Docker et l'échec de commande et
+  renvoient un message clair (400 côté API) au lieu d'une 500 + traceback.
+  Ajout de `control/tests/test_server.py` qui démarre réellement le serveur et
+  frappe `/`, `/api/machines`, `/api/scenarios` (couverture du démarrage).
+- Fichiers : `control/actions.py`, `control/tests/test_actions.py`,
+  `control/tests/test_server.py`. 56 tests.
+- Note commit : rien n'a été poussé (`main` == `origin/main`, seul « first
+  commit ») : tout le travail de la session est en attente, voir
+  `.claude/commits.md` pour le plan complet.
+
+## 2026-10-15 : erreurs transmises et mises en forme côté front
+
+- Demande : les erreurs se lèvent mais ne sont pas visibles ; les transmettre au
+  front et les mettre en forme pour comprendre le problème.
+- Fait (TDD côté serveur) : routeur renvoie une 500 JSON lisible pour toute
+  erreur inattendue (en plus de la 400 pour les erreurs attendues) ; le serveur
+  garantit toujours une réponse JSON (plus de page HTML d'erreur). Front : toast
+  (vert/rouge) + ligne de statut sous chaque bouton (déploiement et attaques),
+  message clair si le serveur est injoignable. Aperçu regénéré montrant un
+  succès (vert) et un échec (rouge).
+- Fichiers : `control/router.py` (+test), `control/server.py`,
+  `control/static/index.html`. 57 tests.
+- À signaler : rien hors périmètre `lab/`.
+
+## 2026-10-15 : réseau/volume automatiques + script start.sh
+
+- Demande : la création du réseau/volume doit être automatique, au plus un
+  script start, pas plus de manipulation manuelle.
+- Fait : `ensure_shared.sh` crée le réseau et le volume partagés si absents
+  (idempotent, équivalent de `make lab-shared`). `deploy.sh` et `run_scenario.py`
+  l'appellent avant toute action, donc plus d'erreur « réseau manquant ».
+  `start.sh` fait tout en une commande (réseau/volume + attaquant + page de
+  contrôle). Message d'erreur et `lab/README.md` mis à jour.
+- Fichiers : `ensure_shared.sh`, `start.sh`, `deploy.sh`, `run_scenario.py`,
+  `control/actions.py`, `lab/README.md`. 57 tests.
+- À signaler : réseau/volume créés depuis le labo (mêmes commandes que
+  `make lab-shared`), aucun fichier partagé ni contrat modifié.
+
+## 2026-10-15 : start.sh racine pour tout démarrer
+
+- Demande : un seul fichier qui démarre tout ce qu'il y a à démarrer.
+- Fait : `start.sh` à la racine lance le SIEM (non bloquant si le backend ne
+  build pas encore) puis délègue à `lab/start.sh` (réseau/volume + attaquant +
+  page de contrôle). Une commande : `./start.sh`.
+- Fichiers : `start.sh` (racine).
+- À signaler : HORS périmètre labo (fichier racine, orchestre le domaine C via
+  le docker-compose racine). À valider avec les deux autres ; le README racine
+  (partagé) pourrait le mentionner, non modifié ici.
+
+## 2026-10-15 : messages Docker clairs (socket, démon)
+
+- Demande : l'erreur "permission denied ... docker.sock" n'était pas remontée
+  ni expliquée.
+- Fait (TDD) : `_run` capture le stderr de Docker et renvoie un message
+  actionnable : accès au socket refusé -> ajouter l'utilisateur au groupe docker
+  (une fois) ou Docker rootless, jamais de sudo pour le labo ; démon injoignable
+  -> le démarrer. Message générique sinon.
+- Fichiers : `control/actions.py`, `control/tests/test_actions.py`. 59 tests.
+- Note : les tests unitaires ne touchent jamais Docker (faux runner), d'où le
+  fait qu'ils passent même quand l'accès Docker est cassé ; la couche Docker se
+  vérifie en lançant le labo.
+
+## 2026-10-15 : tests de la couche bash et Docker (shims)
+
+- Demande : tout tester, y compris la couche Docker/bash.
+- Fait : harnais de shims (`tests/shimlib.py`) qui remplace docker/curl/ssh/
+  sshpass/nmap par des faux enregistrant leurs appels. Tests ajoutés :
+  `ensure_shared.sh` (crée/ignore réseau+volume), `deploy.sh` (image vs build),
+  payloads (ssh_bruteforce, user_enum, port_scan, service_version, web_scan,
+  http_probe par mode + mode inconnu), `run_scenario.py` de bout en bout (écrit
+  une vérité terrain valide), `start.sh` racine et `lab/start.sh`. Ajout de
+  l'override `LAB_RUNS_DIR` pour isoler les sorties en test.
+- Fichiers : `lab/tests/` (nouveau paquet), `run_scenario.py`. 78 tests.
+- Reste non testable automatiquement : la construction réelle des images Docker
+  et l'émission effective des logs par les conteneurs (nécessite un démon Docker
+  et des pulls), à vérifier en lançant le labo.
+
+## 2026-10-15 : afficher l'IP d'accès au démarrage
+
+- Demande : le script doit donner l'IP de l'interface du labo à la fin du
+  démarrage.
+- Fait (TDD) : `startup_urls()` + `_lan_ip()` dans `control/server.py` ; le
+  serveur affiche à la fin les URLs local (127.0.0.1) et réseau (IP LAN). Bind
+  par défaut passé à 0.0.0.0 pour que l'URL réseau soit réellement joignable
+  (restreignable via LAB_CONTROL_ADDR=127.0.0.1). `lab/start.sh` ne duplique
+  plus l'URL.
+- Fichiers : `control/server.py`, `control/tests/test_server.py`, `lab/start.sh`.
+  80 tests.
+- À signaler : bind 0.0.0.0 expose la page de contrôle sur le réseau local
+  (voulu pour l'accès par IP) ; mettre LAB_CONTROL_ADDR=127.0.0.1 pour la
+  limiter à la machine.
+
+## 2026-10-15 : build attaquant cassé (nikto) + garde statique
+
+- Problème : build de l'image attaquante échoue, "Unable to locate package nikto"
+  (nikto absent des dépôts Debian par défaut, et inutile : les payloads utilisent
+  curl).
+- Fait : nikto retiré de `attacker/Dockerfile`. Test statique
+  `tests/test_attacker_image.py` : les paquets apt installés doivent correspondre
+  aux outils réellement appelés par les payloads (attrape un paquet inutile/
+  inconnu ou un outil manquant), vérifiable sans Docker.
+- Fichiers : `attacker/Dockerfile`, `lab/tests/test_attacker_image.py`. 83 tests.
+- Note : la construction réelle des images reste la seule chose non testable
+  hors Docker ; ce garde-fou couvre au moins la cohérence des paquets.
+
+## 2026-10-15 : bug attaque web (wrapper manquant) + test d'intégration des actions
+
+- Problème : "Déclencher l'attaque" sur web_scan -> "Docker introuvable". Cause :
+  le serveur lançait scenarios/<nom>.sh, mais ces wrappers n'existaient que pour
+  ssh_bruteforce et port_scan ; pour les 20 autres, fichier absent ->
+  FileNotFoundError mal étiqueté. Les tests d'actions utilisaient un faux lanceur,
+  d'où le fait qu'ils n'avaient pas vu le fichier manquant.
+- Fait : `run_scenario` passe désormais par `run_scenario.py <nom>` (gère les 22
+  scénarios). Test d'intégration `tests/test_actions_integration.py` qui exécute
+  les VRAIS scripts (docker bouchonné) pour web_scan, sqli_login, ssh_bruteforce,
+  port_scan et deploy -> aurait attrapé le bug. README corrigé (run_scenario.py
+  lance n'importe quelle technique ; les .sh sont des exemples).
+- Fichiers : `control/actions.py`, `control/tests/test_actions.py`,
+  `lab/tests/test_actions_integration.py`, `lab/README.md`. 85 tests.
+
+## 2026-10-15 : vrai test de chaîne (Docker réel) + 3 bugs cibles corrigés
+
+- Demande : tester pour de vrai (accès Docker), tester TOUTES les attaques et la
+  chaîne à chaque modif, l'écrire dans le README et l'appliquer.
+- Fait : exécution réelle sur Docker, qui a révélé 3 bugs invisibles aux tests
+  bouchonnés : (1) image attaquante cassée par `nikto` (retiré), (2) cibles SSH
+  qui plantaient faute de `/run/sshd` (créé dans l'entrypoint) + logs non captés
+  (`-e` retiré, règle rsyslog passée à `auth,authpriv`), (3) cibles web nginx qui
+  mouraient car le volume masque `/var/log/lab/web` (création au runtime via
+  `/docker-entrypoint.d/00-lab-logdir.sh`). Nouveau `integration_test.sh` /
+  `integration_test.py` : déploie une vraie cible SSH + web, lance les 22
+  attaques, vérifie vérité terrain + télémétrie. Résultat : 24/24 vert
+  (auth.log 66 lignes, access.log 46). Règle « tester toute la chaîne à chaque
+  modif » ajoutée au `lab/README.md` et au `lab/CLAUDE.md`.
+- Fichiers : `attacker/Dockerfile`, `bank/ssh_*/entrypoint.sh`,
+  `bank/web_dir_listing/*`, `bank/web_verbose_errors/*`, `integration_test.sh`,
+  `integration_test.py`, `lab/README.md`, `lab/CLAUDE.md`. 85 tests unitaires +
+  chaîne d'intégration réelle verte.
+
+## 2026-10-15 : règle "tout tester pour de vrai" écrite dans le README
+
+- Demande : sauvegarder dans le README la volonté de tout tester réellement (pas
+  seulement du bouchonné), et que l'IA avec accès Docker lance elle-même les
+  tests réels.
+- Fait : section Tests du `lab/README.md` renforcée (les unitaires ne sont qu'un
+  filet rapide ; une tâche n'est finie que quand `integration_test.sh` réel est
+  vert ; l'IA qui a accès à Docker le lance elle-même). Même règle dans
+  `lab/CLAUDE.md`. Mémoire projet ajoutée.
+- Fichiers : `lab/README.md`, `lab/CLAUDE.md`.
+
+## 2026-10-15 : principe "tester pour de vrai" aussi dans le README racine
+
+- Demande : mettre aussi la volonté de tout tester réellement dans le README
+  racine.
+- Fait : paragraphe ajouté dans la section Méthodologie TDD du `README.md`
+  racine (tester pour de vrai, pas seulement en bouchonné ; test d'intégration
+  réel vert avant de finir ; l'IA avec accès lance les tests réels).
+- Fichiers : `README.md` (racine).
+- À signaler : `README.md` est un fichier partagé, à valider avec les deux
+  autres.
+
+## 2026-10-15 : page Logs + pastille de statut des VM
+
+- Demande : une vraie page Logs (événements en cartes horodatées : VM déployée,
+  attaque lancée, etc.) à la place de la console ; une pastille verte/rouge par
+  cible pour savoir si la VM tourne.
+- Fait (TDD backend) : journal d'événements persistant (`log_event`/`list_events`,
+  fichier `control/events.jsonl`), suivi de la machine déployée par service
+  (`control/state.json`), statut des conteneurs (`list_status` via docker compose
+  ps). Routes `GET /api/status` et `GET /api/events`. deploy/run_scenario loguent
+  succès et échec. Front refait en 2 onglets : Cibles (cartes + pastille
+  en ligne/arrêtée/non déployée, maj auto toutes les 4 s) et Logs (cartes
+  d'événements groupées par jour, newest first). Testé en réel : déploiement ->
+  /api/status running + /api/events event. Aperçu regénéré.
+- Fichiers : `control/actions.py` (+test), `control/router.py` (+test),
+  `control/tests/test_server.py`, `control/static/index.html`, `lab/README.md`,
+  `.gitignore` (events.jsonl/state.json). 91 tests unitaires.
+- À signaler : `.gitignore` racine (partagé) complété de 2 lignes pour l'état
+  local de la page de contrôle.
+
+## 2026-10-15 : la carte montre l'état de la VM, plus la sévérité
+
+- Demande : enlever le badge de sévérité (critical/high) de chaque carte et le
+  remplacer par l'état de la machine.
+- Fait : badge sévérité retiré de la carte et du modal, remplacé par la pastille
+  d'état (en ligne / arrêtée / non déployée) en haut à droite. Le champ severity
+  reste dans les manifestes mais n'est plus affiché.
+- Fichiers : `control/static/index.html`.
+
+## 2026-10-15 : TDD imposé par des hooks Claude Code versionnés
+
+- Demande : forcer le TDD sur tout ce que l'IA développe (frontend, VM, labo,
+  tout), avec un mécanisme partagé dans le dépôt.
+- Fait : hook `UserPromptSubmit` qui rappelle la règle à chaque prompt, hook
+  `PreToolUse` qui refuse d'écrire du code de production tant qu'aucun test
+  n'a été écrit ou lancé depuis le dernier prompt (« sans tdd » dans le prompt
+  lève la règle), skill `tdd` avec la méthode par partie du dépôt. Développé
+  en TDD : 9 tests `node --test`.
+- Fichiers : `.claude/settings.json`, `.claude/hooks/tdd-commun.js`,
+  `.claude/hooks/tdd-rappel.js`, `.claude/hooks/tdd-garde.js`,
+  `.claude/hooks/tests/tdd.test.js`, `.claude/skills/tdd/SKILL.md`,
+  `.gitignore`, `CLAUDE.md`, `README.md`, `CONTRIBUTING.md`,
+  `docs/guide-claude-chat.md`.
+- Décisions : la preuve de test repart de zéro à chaque prompt ; un test
+  lancé compte aussi (pour reprendre une tâche) ; CSS, config et `*.md` hors
+  garde-fou ; `.claude/` reste ignoré sauf `settings.json`, `hooks/`, `skills/`.
+- À faire / à signaler : fichiers partagés modifiés (`CLAUDE.md`, `README.md`,
+  `CONTRIBUTING.md`, `.gitignore`, `.claude/`), à annoncer aux deux autres.
+  Les hooks demandent `node` sur la machine. Le garde-fou ne voit pas une
+  édition faite via Bash (sed, heredoc) : la règle l'interdit, le hook ne peut
+  pas le garantir.

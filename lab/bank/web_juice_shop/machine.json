@@ -1,0 +1,25 @@
+{
+  "name": "web_juice_shop",
+  "service": "cible-web",
+  "image": "bkimminich/juice-shop",
+  "source": "OWASP Juice Shop",
+  "category": "web",
+  "severity": "high",
+  "summary": "Boutique en ligne volontairement vulnerable couvrant l'OWASP Top 10.",
+  "description": "OWASP Juice Shop, application moderne (Node/Angular) servant de terrain d'entrainement a l'OWASP Top 10 : injections, authentification cassee, acces non autorise, etc.",
+  "telemetry": ["/var/log/lab/web/access.log"],
+  "telemetry_ready": false,
+  "tags": ["SQLi", "Broken auth", "IDOR"],
+  "vulnerabilities": [
+    { "name": "Injection SQL sur le login", "explains": "Le formulaire de connexion est contournable par une injection, ouvrant un compte admin." },
+    { "name": "Controle d'acces casse", "explains": "Des endpoints d'API renvoient des donnees d'autres utilisateurs sans verification." },
+    { "name": "Secrets exposes", "explains": "Des jetons et chemins sensibles sont accessibles cote client." }
+  ],
+  "attacks": ["web_scan", "sqli_login", "idor_enum", "xss_stored", "http_login_bruteforce"],
+  "misconfigurations": [
+    "endpoints d'API non proteges",
+    "messages d'erreur et chemins sensibles exposes"
+  ],
+  "credentials": [],
+  "listens": [{ "port": 3000, "proto": "tcp" }]
+}

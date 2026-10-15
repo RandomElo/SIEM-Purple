@@ -1,0 +1,66 @@
+# Banque de machines cibles
+
+Chaque sous-dossier est une machine volontairement mal configurée, prête à être
+déployée dans le labo. Tout est factice et réservé au réseau isolé du labo :
+aucun secret réel, aucun mot de passe qui servirait ailleurs.
+
+## Contenu d'une machine
+
+Un dossier par machine (nom en `snake_case`), avec :
+
+- `machine.json` : le manifeste (voir ci-dessous).
+- soit un `Dockerfile` (cible construite localement), soit un champ `image`
+  dans le manifeste (cible tirée d'une banque existante : DVWA, Juice Shop…).
+  Le chargement échoue s'il n'y a ni l'un ni l'autre.
+
+## Le manifeste `machine.json`
+
+| Champ | Rôle |
+|---|---|
+| `name` | Nom `snake_case`, identique au dossier. |
+| `service` | Rôle joué dans le labo : `cible-ssh`, `cible-web` ou `cible-poste` (voir `contracts/lab.md`). |
+| `image` | Optionnel : image à tirer d'une banque existante. Sinon, un `Dockerfile` local est requis. |
+| `source` | D'où vient la cible (ex. « OWASP Juice Shop »), affiché sur la carte. |
+| `category` | `web` ou `ssh`, choisit la vignette de la carte. |
+| `severity` | `critical`, `high`, `medium` ou `low`, pour le badge. |
+| `summary` | Une phrase d'accroche affichée sur la carte. |
+| `description` | Description plus complète. |
+| `telemetry` | Chemins des logs écrits pour le SIEM, sous `/var/log/lab/`. |
+| `telemetry_ready` | `true` si les logs arrivent déjà au SIEM ; `false` pour une image externe tant qu'un adaptateur de logs n'est pas branché. |
+| `vulnerabilities` | Liste `{name, explains}` : chaque faille et son explication, affichées sur la carte. |
+| `attacks` | Scénarios applicables (doivent exister dans `lib/scenario.py`). |
+| `misconfigurations` | Les faiblesses volontaires. |
+| `credentials` | Comptes de test (factices ou publics), chacun avec un `note`. |
+| `listens` | Ports ouverts (`port`, `proto`). |
+
+Le manifeste est validé par `lib/machine_bank.py` : un `service` inconnu ou une
+`telemetry` vide fait échouer le chargement.
+
+## Machines fournies
+
+| Machine | Service | Origine | Faiblesse principale |
+|---|---|---|---|
+| `ssh_weak_password` | `cible-ssh` | local | Auth par mot de passe + compte faible, sans limitation. |
+| `ssh_root_login` | `cible-ssh` | local | Connexion root directe par mot de passe faible. |
+| `web_dir_listing` | `cible-web` | local | nginx avec autoindex et `.git/` exposé. |
+| `web_verbose_errors` | `cible-web` | local | nginx qui fuit sa version, un `.env` et des backups. |
+| `web_dvwa` | `cible-web` | image DVWA | Injections SQL, XSS, upload. |
+| `web_juice_shop` | `cible-web` | image OWASP Juice Shop | OWASP Top 10 (Node/Angular). |
+| `web_webgoat` | `cible-web` | image OWASP WebGoat | Leçons guidées : injections, XXE, désérialisation. |
+| `web_mutillidae` | `cible-web` | image OWASP Mutillidae II | Dizaines de failles PHP, niveau réglable. |
+| `web_bwapp` | `cible-web` | image bWAPP | Une centaine de vulnérabilités web. |
+| `web_dvna` | `cible-web` | image DVNA | OWASP Top 10 côté Node.js. |
+
+Les noms d'images externes sont donnés tels quels ; vérifier le tag au premier
+`docker pull`. Ces cibles sont `telemetry_ready: false` (voir `lab/TODO.md`).
+
+Les machines tirées d'une image externe sont déployables et attaquables, mais
+leur télémétrie n'arrive pas encore au SIEM (`telemetry_ready: false`) : il
+reste à brancher un adaptateur de logs vers `/var/log/lab/`. C'est un travail à
+part, signalé comme tel.
+
+## Ajouter une machine
+
+1. Créer `bank/<nom>/machine.json` et `bank/<nom>/Dockerfile`.
+2. `./run_tests.sh` : le test de la banque valide le nouveau manifeste.
+3. La machine apparaît dans `./machine_cli.py list` et sur la page de contrôle.
