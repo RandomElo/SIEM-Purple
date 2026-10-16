@@ -35,8 +35,8 @@ def _compose(*args: str) -> str:
     ).stdout
 
 
-def _attacker_ip() -> str:
-    return _compose("exec", "-T", "attaquant", "hostname", "-i").strip().split()[0]
+def _container_ip(container: str) -> str:
+    return _compose("exec", "-T", container, "hostname", "-i").strip().split()[0]
 
 
 def _params_from_env() -> dict:
@@ -61,14 +61,21 @@ def main(argv=None) -> int:
         return 2
 
     # Create the shared network/volume if missing, then make sure the attacker
-    # is up. No manual setup step needed.
+    # box is up (it is the connect-back target for post-exploitation payloads).
     subprocess.run([str(LAB_DIR / "ensure_shared.sh")], cwd=LAB_DIR, check=True)
     _compose("up", "-d", "attaquant")
-    attacker_ip = _attacker_ip()
+
+    # The scenario runs on the attacker box by default, or on the compromised
+    # poste for post-exploitation; its own telemetry is what the SIEM sees, so
+    # that host is the observed actor in the ground truth.
+    host = scenario.runs_on
+    if host != "attaquant":
+        _compose("up", "-d", host)
+    attacker_ip = _container_ip(host)
     run_context = RunContext.create(RUNS_DIR)
 
     def exec_attack(command):
-        _compose("exec", "-T", "attaquant", *command)
+        _compose("exec", "-T", host, *command)
 
     record = run_scenario(
         scenario,

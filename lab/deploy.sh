@@ -35,6 +35,9 @@ else
   case "$MACHINE_SERVICE" in
     cible-ssh) export SSH_BANK_DIR="$MACHINE_CONTEXT" ;;
     cible-web) export WEB_BANK_DIR="$MACHINE_CONTEXT" ;;
+    # The poste image needs the lab's Python agent, so its build context is the
+    # lab root (fixed in docker-compose.yml); a single poste machine for now.
+    cible-poste) : ;;
     *)
       echo "no compose service wired for '$MACHINE_SERVICE' yet" >&2
       exit 1

@@ -43,9 +43,9 @@ def setup():
     subprocess.run([str(LAB / "ensure_shared.sh")], cwd=LAB, check=True)
     # reset telemetry so the counts below are meaningful
     run(["docker", "run", "--rm", "-v", f"{VOLUME}:/logs", "debian:12-slim",
-         "sh", "-c", "rm -f /logs/ssh/auth.log /logs/web/access.log"])
+         "sh", "-c", "rm -f /logs/ssh/auth.log /logs/web/access.log /logs/poste/agent.jsonl"])
     run(["docker", "compose", "up", "-d", "--build", "attaquant"], check=False)
-    for machine in ("ssh_weak_password", "web_dir_listing"):
+    for machine in ("ssh_weak_password", "web_dir_listing", "poste_default"):
         r = run([str(LAB / "deploy.sh"), machine])
         if r.returncode != 0:
             print(f"  échec déploiement {machine}:\n{r.stderr}")
@@ -83,8 +83,10 @@ def check_telemetry() -> dict:
     checks = {}
     auth = volume_file("ssh/auth.log")
     web = volume_file("web/access.log")
+    poste = volume_file("poste/agent.jsonl")
     checks["auth.log alimenté"] = (auth.isdigit() and int(auth) > 0, f"{auth} lignes")
     checks["access.log alimenté"] = (web.isdigit() and int(web) > 0, f"{web} lignes")
+    checks["agent.jsonl alimenté"] = (poste.isdigit() and int(poste) > 0, f"{poste} lignes")
     for label, (ok, info) in checks.items():
         print(f"  {'OK ' if ok else 'ÉCHEC'}  {label} ({info})")
     return checks

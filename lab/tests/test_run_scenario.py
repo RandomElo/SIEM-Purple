@@ -36,6 +36,23 @@ class TestRunScenarioEndToEnd(unittest.TestCase):
             self.assertIn("compose up -d attaquant", calls)
             self.assertIn("port_scan.sh", calls)
 
+    def test_post_exploitation_scenario_runs_on_the_poste(self):
+        with ShimEnv() as sh, tempfile.TemporaryDirectory() as runs:
+            sh.env["LAB_RUNS_DIR"] = runs
+            r = sh.run(sys.executable, str(LAB_DIR / "run_scenario.py"), "reverse_shell")
+            self.assertEqual(r.returncode, 0, r.stderr)
+            calls = sh.calls()
+            # The poste is brought up and the payload is launched inside it,
+            # while the attacker box (the connect-back target) is up too.
+            self.assertIn("compose up -d cible-poste", calls)
+            self.assertIn("compose up -d attaquant", calls)
+            self.assertIn("exec -T cible-poste /opt/postex/reverse_shell.sh", calls)
+
+            record = json.loads(next(Path(runs).rglob("ground-truth.jsonl")).read_text().splitlines()[0])
+            self.assertEqual(record["technique"], "reverse_shell")
+            self.assertEqual(record["expected_type"], "outbound_conn")
+            self.assertEqual(record["target"], "cible-poste")
+
     def test_unknown_scenario_fails_without_touching_docker(self):
         with ShimEnv() as sh:
             r = sh.run(sys.executable, str(LAB_DIR / "run_scenario.py"), "nope")

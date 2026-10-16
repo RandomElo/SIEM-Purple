@@ -64,7 +64,7 @@ test("estCodeProduction ignore tests, docs, config, demos et dossiers .claude", 
 });
 
 test("estCommandeTest reconnait les lanceurs de tests", () => {
-    for (const c of ["make test", "cd lab && ./run_tests.sh", "./integration_test.sh", "npm test", "npm run test -- --run", "npx vitest run", "python3 -m pytest lab/tests", "node --test hooks/tests/", "ctest --output-on-failure"]) {
+    for (const c of ["make test", "cd lab && ./run_tests.sh", "./integration_test.sh", "npm test", "npm run test -- --run", "npx vitest run", "python3 -m pytest lab/tests", "python3 -m unittest lib.tests.test_scenario", "python -m unittest discover -s .", "node --test hooks/tests/", "ctest --output-on-failure"]) {
         assert.ok(estCommandeTest(c), c);
     }
     for (const c of ["make lint", "ls tests", "cat lab/tests/test_start.py", "npm install"]) {

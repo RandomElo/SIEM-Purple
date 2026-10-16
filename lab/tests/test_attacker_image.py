@@ -19,8 +19,11 @@ PACKAGE_COMMANDS = {
     "nmap": "nmap",
     "curl": "curl",
 }
-# Packages that are support libraries, not a command used directly.
-SUPPORT = {"ca-certificates"}
+# Packages that are support libraries or runtimes, not a command a payload calls
+# directly. python3 runs the C2 sink that post-exploitation payloads connect to.
+SUPPORT = {"ca-certificates", "python3"}
+
+SINK = LAB_DIR / "attacker" / "sink.py"
 
 
 def _installed_packages() -> set[str]:
@@ -52,6 +55,16 @@ class TestAttackerImage(unittest.TestCase):
                 self.assertIn(
                     command, payloads, f"{package} installé mais {command} jamais appelé"
                 )
+
+    def test_attacker_runs_the_c2_sink_listening_on_the_postex_ports(self):
+        dockerfile = DOCKERFILE.read_text(encoding="utf-8")
+        self.assertIn("python3", _installed_packages())
+        self.assertTrue(SINK.is_file(), "attacker/sink.py is missing")
+        self.assertIn("sink.py", dockerfile, "the Dockerfile CMD must run the sink")
+        # The sink must listen on the ports the poste payloads call back on.
+        sink = SINK.read_text(encoding="utf-8")
+        for port in ("4444", "8080", "9001"):
+            self.assertIn(port, sink, f"sink does not listen on {port}")
 
     def test_every_tool_used_by_a_payload_is_installed(self):
         installed = _installed_packages()

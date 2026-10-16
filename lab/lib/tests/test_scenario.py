@@ -44,12 +44,39 @@ class TestRegistry(unittest.TestCase):
             self.assertTrue(s.description.strip(), f"{name} has no description")
 
     def test_every_scenario_has_a_sane_shape(self):
-        valid_types = {"auth_fail", "port_scan", "web_scan", "http_request"}
+        valid_types = {
+            "auth_fail",
+            "port_scan",
+            "web_scan",
+            "http_request",
+            "new_process",
+            "outbound_conn",
+        }
         for name, s in SCENARIOS.items():
             self.assertEqual(s.name, name)
             self.assertTrue(s.technique and s.mitre and s.target)
             self.assertIn(s.expected_type, valid_types)
+            self.assertIn(s.runs_on, {"attaquant", "cible-poste"})
             self.assertTrue(s.build_command(), f"{name} builds no command")
+
+    def test_classic_scenarios_run_on_the_attacker_box_by_default(self):
+        self.assertEqual(get_scenario("ssh_bruteforce").runs_on, "attaquant")
+        self.assertEqual(get_scenario("web_scan").runs_on, "attaquant")
+
+    def test_post_exploitation_scenarios_run_on_the_poste(self):
+        postex = {
+            name: s for name, s in SCENARIOS.items() if s.expected_type in {"new_process", "outbound_conn"}
+        }
+        self.assertTrue(postex, "no post-exploitation scenario registered")
+        for name, s in postex.items():
+            self.assertEqual(s.runs_on, "cible-poste", f"{name} should run on the poste")
+            self.assertEqual(s.target.split(":")[0], "cible-poste", f"{name} should target the poste")
+
+    def test_reverse_shell_is_registered_against_the_poste(self):
+        s = get_scenario("reverse_shell")
+        self.assertEqual(s.expected_type, "outbound_conn")
+        self.assertEqual(s.runs_on, "cible-poste")
+        self.assertEqual(s.build_command()[0], "/opt/postex/reverse_shell.sh")
 
     def test_web_scan_targets_the_web_box(self):
         scenario = get_scenario("web_scan")

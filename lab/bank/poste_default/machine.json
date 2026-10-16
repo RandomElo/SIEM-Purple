@@ -1,0 +1,26 @@
+{
+  "name": "poste_default",
+  "service": "cible-poste",
+  "source": "SIEM-Purple",
+  "category": "poste",
+  "severity": "high",
+  "summary": "Poste utilisateur Linux observe par un agent, cible d'activite post-compromission.",
+  "description": "Poste de travail Linux ordinaire, suppose deja compromis. Un agent leger journalise l'execution des processus et les connexions sortantes dans /var/log/lab/poste/agent.jsonl, ce qui donne au SIEM de la matiere de type new_process et outbound_conn (reverse shell, beaconing, exfiltration, persistance).",
+  "telemetry": ["/var/log/lab/poste/agent.jsonl"],
+  "telemetry_ready": true,
+  "tags": ["Host telemetry", "Post-exploitation", "C2"],
+  "vulnerabilities": [
+    { "name": "Execution de processus non surveillee", "explains": "Un attaquant qui a un pied sur le poste peut lancer des outils (nc, curl, cron) sans blocage ; l'agent les voit, le SIEM doit les reperer." },
+    { "name": "Sorties reseau libres", "explains": "Aucune restriction sur les connexions sortantes : reverse shell, beaconing C2 et exfiltration atteignent la machine attaquante." }
+  ],
+  "attacks": ["host_recon", "suspicious_download", "reverse_shell", "c2_beacon", "data_exfil", "persistence_cron"],
+  "misconfigurations": [
+    "aucune surveillance d'integrite ni d'execution de processus",
+    "aucune regle de pare-feu sortant",
+    "cron modifiable par l'utilisateur local"
+  ],
+  "credentials": [
+    { "user": "victime", "password": "victime123", "note": "compte local de test, factice, jamais un secret reel" }
+  ],
+  "listens": []
+}

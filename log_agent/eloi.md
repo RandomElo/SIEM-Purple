@@ -443,3 +443,36 @@
   Les hooks demandent `node` sur la machine. Le garde-fou ne voit pas une
   édition faite via Bash (sed, heredoc) : la règle l'interdit, le hook ne peut
   pas le garantir.
+
+## 2026-10-16 : cible poste observée + scénarios de post-exploitation
+
+- Demande : étoffer le labo (plus de machines, scénarios plus complets) pour
+  donner au SIEM de la matière au-delà de auth.log et access.log.
+- Fait : nouvelle cible `cible-poste` (`bank/poste_default`), poste Linux
+  observé par un agent hôte qui journalise l'exécution des processus et les
+  connexions sortantes dans `/var/log/lab/poste/agent.jsonl` (types
+  `new_process` et `outbound_conn`). 6 scénarios de post-exploitation bénins,
+  confinés au réseau isolé, exécutés sur le poste (`runs_on`) : `host_recon`,
+  `suspicious_download`, `reverse_shell`, `c2_beacon`, `data_exfil`,
+  `persistence_cron`. L'attaquant reçoit les connexions via un sink C2
+  (`attacker/sink.py`). Développé en TDD : logique pure de l'agent et du modèle
+  d'évènement dans `lib/` (testée), scripts testés en bouchonné, puis chaîne
+  complète validée en réel (`./integration_test.sh` : 31/31, `agent.jsonl`
+  alimenté, reverse shell et exfiltration capturés).
+- Fichiers : `lib/host_telemetry.py` (+test), `lib/poste_agent.py` (+test),
+  `lib/scenario.py` (champ `runs_on` + 6 scénarios, +tests), `run_scenario.py`
+  (exécution sur la cible, +test), `tests/shimlib.py`, `tests/test_scripts.py`,
+  `tests/test_attacker_image.py`, `bank/poste_default/` (manifeste, Dockerfile,
+  `agent.py`, `postex/*.sh`, `README.md`), `attacker/Dockerfile`,
+  `attacker/sink.py`, `docker-compose.yml` (service `cible-poste`), `deploy.sh`,
+  `integration_test.py`, `lab/README.md`, `bank/README.md`, `TODO.md`,
+  `A-DECIDER.md` (7.3 / 7.4).
+- Décisions : format de `agent.jsonl` proposé côté labo mais pas figé dans
+  `contracts/lab.md` (contrat) ; à confirmer avec le domaine A (A-DECIDER 7.3).
+  Agent par sondage de `/proc` à 0,2 s : rate les connexions HTTP très courtes
+  (beacon, download), dont seul le processus est alors journalisé (limite
+  assumée, piste dans le TODO). Contexte de build du poste = racine du labo
+  pour embarquer l'agent Python (une seule machine poste pour l'instant).
+- À signaler : `docker-compose.yml` est un fichier partagé du labo (service
+  `cible-poste` ajouté) ; `A-DECIDER.md` touché (colonnes Proposition de 7.3 et
+  7.4). À annoncer aux deux autres. `contracts/lab.md` reste inchangé.

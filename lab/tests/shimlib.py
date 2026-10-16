@@ -27,7 +27,7 @@ if "hostname" in args:
 sys.exit(0)
 """
 
-SHIMMED = ("docker", "curl", "ssh", "sshpass", "nmap")
+SHIMMED = ("docker", "curl", "ssh", "sshpass", "nmap", "nc", "crontab")
 
 
 class ShimEnv:

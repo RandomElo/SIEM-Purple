@@ -190,7 +190,7 @@ Inscrivez votre nom dans la colonne « Responsable ». Les règles de travail
 | A. Ingestion | _à compléter_ | Collecteurs et parsers | `backend/src/collectors/`, `backend/src/parsers/` |
 | B. Cœur | _à compléter_ | Stockage, détection, scoreur | `backend/src/storage/`, `backend/src/detection/`, `backend/src/scorer/` |
 | C. Exposition | _à compléter_ | Programme principal (`main.c`), API REST/WebSocket, dashboard | `backend/src/app/`, `backend/src/api/`, `frontend/` |
-| Labo | _à compléter_ | Cibles Docker et scénarios d'attaque simples, en attendant le harness | `lab/` |
+| Labo | Eloi | Cibles Docker et scénarios d'attaque simples, en attendant le harness | `lab/` |
 
 ### Contrats
 

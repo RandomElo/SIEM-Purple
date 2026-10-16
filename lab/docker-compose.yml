@@ -22,6 +22,17 @@ services:
     volumes:
       - logs:/var/log/lab
 
+  # User workstation observed by a host agent (process + outbound-connection
+  # telemetry). Its image bundles the lab's Python agent, so the build context
+  # is the lab root (one poste machine for now; see bank/poste_default).
+  cible-poste:
+    build:
+      context: .
+      dockerfile: bank/poste_default/Dockerfile
+    networks: [lab]
+    volumes:
+      - logs:/var/log/lab
+
   attaquant:
     build:
       context: ./attacker

@@ -27,6 +27,7 @@ class Scenario:
     param: str | None = None
     default: str | None = None
     description: str = ""
+    runs_on: str = "attaquant"
 
     def build_command(self, params: dict | None = None) -> list[str]:
         """Argv to run inside the attacker container for this scenario."""
@@ -35,6 +36,32 @@ class Scenario:
             value = (params or {}).get(self.param, self.default)
             command.append(str(value))
         return command
+
+
+def _postex(
+    name: str,
+    mitre: str,
+    expected_type: str,
+    description: str,
+    extra: tuple[str, ...] = (),
+) -> Scenario:
+    """Post-exploitation activity run ON the poste, observed by its host agent.
+
+    These are benign, lab-only simulations: the "attacker" already has a foothold
+    on cible-poste and the agent logs the resulting process and outbound-connection
+    telemetry (``/var/log/lab/poste/agent.jsonl``). The attacker box is the only
+    outside host they ever reach, on the isolated lab network.
+    """
+    return Scenario(
+        name=name,
+        technique=name,
+        mitre=mitre,
+        target="cible-poste",
+        expected_type=expected_type,
+        payload=(f"/opt/postex/{name}.sh", *extra),
+        runs_on="cible-poste",
+        description=description,
+    )
 
 
 def _web_probe(
@@ -133,6 +160,47 @@ _SCENARIOS = (
     # --- Web: credential attacks ---
     _web_probe("default_login", "T1078.001", "Essaie des identifiants par défaut courants.", "auth_fail"),
     _web_probe("http_login_bruteforce", "T1110.001", "Brute force du formulaire de connexion HTTP.", "auth_fail"),
+    # --- Post-exploitation on the poste (host telemetry: new_process / outbound_conn) ---
+    _postex(
+        "host_recon",
+        "T1082",
+        "new_process",
+        "Reconnaissance système après compromission (id, uname, sudo -l, lecture de /etc/passwd).",
+    ),
+    _postex(
+        "suspicious_download",
+        "T1105",
+        "new_process",
+        "Télécharge un outil depuis la machine attaquante et le rend exécutable.",
+        extra=("attaquant",),
+    ),
+    _postex(
+        "reverse_shell",
+        "T1059.004",
+        "outbound_conn",
+        "Ouvre un shell qui se reconnecte vers la machine attaquante (reverse shell simulé).",
+        extra=("attaquant", "4444"),
+    ),
+    _postex(
+        "c2_beacon",
+        "T1071.001",
+        "outbound_conn",
+        "Battements réguliers vers un faux serveur de commande (beaconing HTTP).",
+        extra=("attaquant", "8"),
+    ),
+    _postex(
+        "data_exfil",
+        "T1048.003",
+        "outbound_conn",
+        "Exfiltre une fausse archive de données vers la machine attaquante.",
+        extra=("attaquant", "9001"),
+    ),
+    _postex(
+        "persistence_cron",
+        "T1053.003",
+        "new_process",
+        "Installe une tâche cron de persistance qui rappellera l'attaquant.",
+    ),
 )
 
 SCENARIOS: dict[str, Scenario] = {s.name: s for s in _SCENARIOS}

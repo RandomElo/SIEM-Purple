@@ -50,9 +50,15 @@ Le manifeste est validé par `lib/machine_bank.py` : un `service` inconnu ou une
 | `web_mutillidae` | `cible-web` | image OWASP Mutillidae II | Dizaines de failles PHP, niveau réglable. |
 | `web_bwapp` | `cible-web` | image bWAPP | Une centaine de vulnérabilités web. |
 | `web_dvna` | `cible-web` | image DVNA | OWASP Top 10 côté Node.js. |
+| `poste_default` | `cible-poste` | local | Poste observé par un agent : télémétrie processus et connexions sortantes. |
 
 Les noms d'images externes sont donnés tels quels ; vérifier le tag au premier
 `docker pull`. Ces cibles sont `telemetry_ready: false` (voir `lab/TODO.md`).
+
+`poste_default` est construit localement et observé par un agent hôte ; sa
+télémétrie (`new_process`, `outbound_conn`) et ses scénarios de
+post-exploitation sont décrits dans
+[`poste_default/README.md`](poste_default/README.md).
 
 Les machines tirées d'une image externe sont déployables et attaquables, mais
 leur télémétrie n'arrive pas encore au SIEM (`telemetry_ready: false`) : il

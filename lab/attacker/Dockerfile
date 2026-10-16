@@ -5,11 +5,13 @@ FROM debian:12-slim
 
 RUN apt-get update \
  && apt-get install -y --no-install-recommends \
-      sshpass openssh-client nmap curl ca-certificates \
+      sshpass openssh-client nmap curl ca-certificates python3 \
  && rm -rf /var/lib/apt/lists/*
 
 COPY attacks/ /opt/attacks/
+COPY sink.py /opt/sink.py
 RUN chmod +x /opt/attacks/*.sh
 
-# Stay alive; scenarios are launched with `docker compose exec`.
-CMD ["sleep", "infinity"]
+# Run the C2 sink (listens for the poste's connect-backs) as the main process;
+# scenarios are launched alongside it with `docker compose exec`.
+CMD ["python3", "/opt/sink.py"]

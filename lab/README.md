@@ -15,7 +15,7 @@ n'utilise que des mots de passe factices.
 |---|---|---|
 | `cible-ssh` | Serveur Linux avec sshd | `auth.log` |
 | `cible-web` | Serveur web (nginx) | logs d'accès |
-| `cible-poste` | Poste Linux « utilisateur » | processus, connexions sortantes (à venir) |
+| `cible-poste` | Poste Linux « utilisateur » observé par un agent | `poste/agent.jsonl` (processus, connexions sortantes) |
 | `attaquant` | Machine d'où partent les scénarios | aucune (n'est pas observée) |
 
 Les logs des cibles sont exposés au SIEM par un volume partagé, et le réseau du
@@ -35,15 +35,27 @@ existante comme DVWA ou OWASP Juice Shop). Le format et la liste sont dans
 
 ## Scénarios
 
-Une vingtaine de techniques sont définies dans `lib/scenario.py` (SSH et réseau :
-`ssh_bruteforce`, `ssh_user_enum`, `port_scan`… ; web : `web_scan`, `sqli_login`,
-`xss_reflected`, `lfi`, `cmd_injection`, `ssti`, `xxe`…). La logique d'un
-scénario (commande à lancer, vérité terrain attendue, mesure de la fenêtre de
-temps) est testée ; `run_scenario.py` n'y ajoute que l'I/O réelle (IP de
-l'attaquant, lancement via `docker compose exec`). Les attaques web passent par
-une charge générique `attacker/attacks/http_probe.sh <mode>`. La charge est
-embarquée dans l'image attaquante (`attacker/attacks/`). La vérité terrain part
-dans `runs/<date>/ground-truth.jsonl` (ignoré par git).
+Une trentaine de techniques sont définies dans `lib/scenario.py`, réparties en
+trois familles selon la télémétrie qu'elles produisent :
+
+- SSH et réseau (`ssh_bruteforce`, `ssh_user_enum`, `port_scan`…) → `auth.log`,
+  capture réseau ;
+- web (`web_scan`, `sqli_login`, `xss_reflected`, `lfi`, `cmd_injection`,
+  `ssti`, `xxe`…) → `access.log` ;
+- post-exploitation sur le poste (`host_recon`, `suspicious_download`,
+  `reverse_shell`, `c2_beacon`, `data_exfil`, `persistence_cron`) →
+  `poste/agent.jsonl` (évènements `new_process` et `outbound_conn`).
+
+La logique d'un scénario (commande à lancer, vérité terrain attendue, mesure de
+la fenêtre de temps, machine où il s'exécute) est testée ; `run_scenario.py`
+n'y ajoute que l'I/O réelle (IP de l'acteur, lancement via `docker compose exec`).
+Les attaques classiques partent de l'attaquant ; les scénarios de
+post-exploitation s'exécutent sur le poste déjà compromis (`runs_on`), où un
+agent les observe. Les attaques web passent par une charge générique
+`attacker/attacks/http_probe.sh <mode>`, les scénarios post-ex par les scripts
+`bank/poste_default/postex/`. La vérité terrain part dans
+`runs/<date>/ground-truth.jsonl` (ignoré par git). Détail de la télémétrie du
+poste : [`bank/poste_default/README.md`](bank/poste_default/README.md).
 
 ```
 python3 run_scenario.py web_scan          # n'importe quelle technique du registre

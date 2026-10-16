@@ -11,12 +11,12 @@ explications courtes, le détail va dans le code ou les autres docs.
       passer `telemetry_ready` à `true` dans leur manifeste. C'est la raison
       pour laquelle ces cibles sont déployables et attaquables mais pas encore
       observées.
-- [ ] Ajouter la cible `cible-poste` (processus, connexions sortantes) et une
-      machine de banque correspondante ; définir le format de
-      `/var/log/lab/poste/agent.jsonl` avec le domaine A.
-- [ ] Valider la couche Docker en lançant réellement le labo : déploiement
-      d'une cible, scénario d'attaque, vérification que la télémétrie et la
-      vérité terrain sont bien écrites.
+- [ ] Confirmer avec le domaine A le format exact de `/var/log/lab/poste/agent.jsonl`
+      (proposé dans `bank/poste_default/README.md` et `A-DECIDER.md` 7.3), puis
+      le reporter dans `contracts/lab.md` (contrat, tâche à part).
+- [ ] Capturer plus fiablement les connexions HTTP courtes du poste (beacon,
+      téléchargement) : l'agent sonde à 0,2 s et les rate parfois. Piste : hook
+      au niveau connexion plutôt que par sondage.
 - [ ] Proposer à trois d'ajouter une cible `make lab-test` au `Makefile`
       (fichier partagé) pour brancher les tests du labo sur la CI.
 
@@ -35,3 +35,7 @@ explications courtes, le détail va dans le code ou les autres docs.
 - [x] Banque de cibles (locales + images DVWA / Juice Shop) et déploiement.
 - [x] Scénarios `ssh_bruteforce`, `port_scan`, `web_scan`.
 - [x] Page de contrôle web (dashboard) pour déployer et attaquer.
+- [x] Cible `cible-poste` (`poste_default`) observée par un agent hôte :
+      télémétrie `new_process` / `outbound_conn` et scénarios de
+      post-exploitation (`host_recon`, `suspicious_download`, `reverse_shell`,
+      `c2_beacon`, `data_exfil`, `persistence_cron`). Chaîne validée en réel.

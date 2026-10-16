@@ -44,7 +44,7 @@ function estCodeProduction(p) {
     return EXT_PRODUCTION.has(path.extname(base).toLowerCase()) || NOMS_PRODUCTION.some((re) => re.test(base));
 }
 
-const COMMANDE_TEST = /(^|[\s;&|(\/])(make\s+(test|check)\b|npm\s+(run\s+)?test\b|pnpm\s+(run\s+)?test\b|yarn\s+test\b|(npx\s+)?(vitest|jest)\b|(python3?\s+-m\s+)?pytest\b|node\s+--test\b|ctest\b|go\s+test\b|cargo\s+test\b|[\w.-]*(run_tests|integration_test|_test|test_[\w-]*)\.sh\b)/;
+const COMMANDE_TEST = /(^|[\s;&|(\/])(make\s+(test|check)\b|npm\s+(run\s+)?test\b|pnpm\s+(run\s+)?test\b|yarn\s+test\b|(npx\s+)?(vitest|jest)\b|(python3?\s+-m\s+)?pytest\b|python3?\s+-m\s+unittest\b|node\s+--test\b|ctest\b|go\s+test\b|cargo\s+test\b|[\w.-]*(run_tests|integration_test|_test|test_[\w-]*)\.sh\b)/;
 
 function estCommandeTest(commande) {
     return COMMANDE_TEST.test(commande || "");

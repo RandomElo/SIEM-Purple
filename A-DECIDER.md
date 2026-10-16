@@ -90,8 +90,8 @@ concerné.
 | --- | -------------------------------------------------------- | ---------------------------------------------------------------------------------- | -------- |
 | 7.1 | Les trois cibles                                         | `cible-ssh` (sshd), `cible-web` (nginx), `cible-poste` (poste Linux)               |          |
 | 7.2 | Applications vulnérables sur les cibles ?                | Mots de passe faibles sur ssh, une application web vulnérable (DVWA ou équivalent) |          |
-| 7.3 | Format de la télémétrie de `cible-poste` (`agent.jsonl`) |                                                                                    |          |
-| 7.4 | Comment la produire (script maison, auditd, autre) ?     |                                                                                    |          |
+| 7.3 | Format de la télémétrie de `cible-poste` (`agent.jsonl`) | Une ligne JSON par évènement, champs communs `type`/`timestamp_ms`/`host` ; `new_process` (pid, ppid, user, exe, cmdline) et `outbound_conn` (pid, proc, dest_ip, dest_port, proto). Détail : `lab/bank/poste_default/README.md`. À confirmer avec le domaine A avant de le figer dans `contracts/lab.md`. |          |
+| 7.4 | Comment la produire (script maison, auditd, autre) ?     | Agent maison léger en Python (`bank/poste_default/agent.py`), sonde `/proc`                 |          |
 | 7.5 | Outils de l'attaquant                                    | nmap, hydra, curl                                                                  |          |
 | 7.6 | Langage des scénarios                                    | Bash, ou Python si la logique devient complexe                                     |          |
 | 7.7 | Premières techniques à scénariser                        | `port_scan`, `ssh_bruteforce`, `web_scan`                                          |          |
