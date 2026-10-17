@@ -70,16 +70,19 @@ collecteur normalise :
 
 ```
 Event {
-    timestamp     // horodatage normalisé (monotone)
+    timestamp     // epoch en millisecondes UTC (heure réelle)
     source        // auth | network | web | agent
     type          // auth_fail, port_scan, new_process, outbound_conn, ...
     actor         // qui / d'où (IP, user, pid)
     target        // vers quoi (hôte, port, fichier)
-    severity      // info | low | medium | high
+    severity      // info | low | medium | high, fixée par la détection
     raw           // ligne brute d'origine (traçabilité)
-    details{}     // champs spécifiques à la source
+    details       // chaîne JSON, champs spécifiques à la source
 }
 ```
+
+Les champs texte ont une taille fixe. Un parser qui ne comprend pas une ligne
+renvoie une erreur, et la ligne reste visible dans l'interface.
 
 ---
 
@@ -158,7 +161,7 @@ skill `tdd` décrit comment tester chaque partie : voir
 [`.claude/skills/tdd/SKILL.md`](.claude/skills/tdd/SKILL.md).
 
 **Pile de test (indicative)** : un framework léger en C ([Unity], [Criterion] ou
-un simple `assert`), exécuté via `make test`, idéalement en CI sur chaque commit.
+un simple `assert`), exécuté via `make test`, et en CI à chaque push.
 
 [Unity]: https://github.com/ThrowTheSwitch/Unity
 [Criterion]: https://github.com/Snaipe/Criterion
@@ -250,7 +253,7 @@ détection, scoreur — jusqu'à l'API incluse (REST + WebSocket), et parle à u
 **frontend React découplé** qui affiche le dashboard. Le C est réservé au
 bas niveau (réseau, parsing, concurrence) où il est pertinent et formateur ;
 l'UI reste hors du C pour ne pas s'y noyer. Les deux moitiés se testent chacune
-de leur côté, en TDD, et une CI vérifie tout à chaque commit.
+de leur côté, en TDD, et une CI vérifie tout à chaque push.
 
 Plateforme : **Linux** (télémétrie via `/proc`, journald, `auth.log`).
 
@@ -293,7 +296,7 @@ Plateforme : **Linux** (télémétrie via `/proc`, journald, `auth.log`).
 | **clang-tidy** | Analyse statique : repère bugs probables et mauvaises pratiques. |
 | **ASan** | AddressSanitizer : détecte les erreurs mémoire à l'exécution. |
 | **UBSan** | UndefinedBehaviorSanitizer : repère les comportements indéfinis. |
-| **GitHub Actions** | CI : recompile et relance les tests à chaque commit. |
+| **GitHub Actions** | CI : recompile, relance les tests et le lint à chaque push ; signale sans bloquer. |
 
 ### Endpoints de l'API C
 

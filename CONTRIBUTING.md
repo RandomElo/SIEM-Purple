@@ -27,8 +27,8 @@ contrats. Les en-têtes internes d'un module restent dans son dossier.
 Règles :
 
 1. On les fige ensemble pendant la phase 0, avant de travailler en parallèle.
-2. Ensuite, on ne modifie un contrat qu'après en avoir parlé aux deux autres,
-   dans un commit à part qui ne touche que le contrat (et ses fixtures).
+2. Ensuite, on ne modifie un contrat qu'après en avoir parlé aux deux autres
+   sur Discord, dans un commit à part qui ne touche que le contrat (et ses fixtures).
 3. On n'adapte jamais un contrat pour faire passer un test de son module. Si le
    contrat ne convient pas, on en parle d'abord.
 
@@ -53,7 +53,8 @@ Chacun pousse directement sur `main`. Comme chacun reste dans ses dossiers, les
 conflits sont rares ; ces habitudes suffisent à les éviter :
 
 - Récupérer le travail des autres avant de commencer et avant de pousser :
-  `git pull --rebase`.
+  `git pull --rebase`. À faire une fois par poste dans le dépôt :
+  `git config pull.rebase true`, pour qu'un simple `git pull` fasse le rebase.
 - Petits commits fréquents, un sujet par commit, en français, préfixés par le
   module : `parsers: ajoute le parsing des échecs de mot de passe d'auth.log`.
 - Lancer `make test` et `make lint` avant de pousser : on ne pousse pas de code
@@ -65,8 +66,9 @@ conflits sont rares ; ces habitudes suffisent à les éviter :
 
 ## Suivi
 
-Un tableau GitHub Projects (À faire / En cours / Fini). On s'assigne une tâche
-avant de commencer, pour savoir à tout moment qui fait quoi.
+Chaque dossier a son fichier de tâches (par exemple `lab/TODO.md`), tenu par
+son responsable. On y note une tâche avant de commencer, pour savoir à tout
+moment qui fait quoi.
 
 ## Journal des agents
 

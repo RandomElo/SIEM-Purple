@@ -511,3 +511,48 @@
   `.claude/skills/tdd/SKILL.md`. Les commandes documentées changent
   (`./start.sh` → `./bin/start.sh`, `./run_tests.sh` → `./tests/run_tests.sh`,
   etc.). `contracts/` inchangé.
+
+## 2026-10-17 : premières réponses dans A-DECIDER.md
+
+- Demande : reporter les réponses d'Eloi aux sections 1 à 3 d'`A-DECIDER.md`,
+  supprimer 1.8 et 1.9, et ajouter une colonne d'explication pour les questions
+  encore ouvertes.
+- Fait : décisions remplies (1.2, 1.4, 1.6, 1.7, 2.1 à 2.6, 3.1 à 3.7) ;
+  points 1.8 et 1.9 retirés ; colonne « Explication » ajoutée à tous les
+  tableaux, remplie pour les questions sans décision (dont les licences en 1.5
+  et le code tiers en 2.7).
+- Fichiers : `A-DECIDER.md`, `log_agent/eloi.md`.
+- Décisions : réponses d'Eloi seul, à valider à trois.
+- À faire / à signaler : reporter les choix dans les fichiers concernés, hors
+  périmètre de cette tâche : `README.md` (timestamp « monotone » ligne 73,
+  domaines, licence), `backend/include/siem/event.h` (3.1, 3.4, 3.7 : une
+  ligne illisible doit rester visible dans l'interface, ce qui touche aussi
+  `contracts/api.md`), `CONTRIBUTING.md` (suivi des tâches par fichier par
+  dossier, Discord), CI GitHub Actions (2.1), `backend/Dockerfile` (2.6).
+
+## 2026-10-17 : README et CONTRIBUTING alignés sur A-DECIDER.md
+
+- Demande : reporter dans les docs les décisions déjà prises dans `A-DECIDER.md`.
+- Fait : schéma d'événement du README (timestamp epoch ms UTC, sévérité fixée
+  par la détection, `details` en chaîne JSON, champs texte de taille fixe,
+  ligne illisible visible dans l'interface) ; CI « à chaque push, sans
+  bloquer » ; CONTRIBUTING : contrats annoncés sur Discord, suivi par un
+  fichier de tâches par dossier.
+- Fichiers : `README.md`, `CONTRIBUTING.md`, `log_agent/eloi.md`.
+- Décisions : aucune nouvelle, report des décisions 1.6, 1.7, 2.1, 3.1 à 3.7.
+- À faire / à signaler : fichiers partagés modifiés, à annoncer aux deux
+  autres. Les contrats (`event.h`, `contracts/api.md`) ne sont pas encore
+  alignés (sévérité, ligne illisible) : tâche de contrat à faire à trois.
+
+## 2026-10-17 : rappel de git config pull.rebase true
+
+- Demande : ajouter la consigne de lancer `git config pull.rebase true` une
+  fois, pour activer le rebase automatique.
+- Fait : règle ajoutée dans la section Git de `CLAUDE.md` (l'IA le rappelle,
+  sans lancer la commande), dans le workflow git de `CONTRIBUTING.md` et dans
+  `docs/guide-claude-chat.md` (nouvelle section « Une fois par poste »).
+- Fichiers : `CLAUDE.md`, `CONTRIBUTING.md`, `docs/guide-claude-chat.md`,
+  `log_agent/eloi.md`.
+- Décisions : réglage local au dépôt (sans `--global`), pour ne pas changer
+  les autres projets de chacun.
+- À faire / à signaler : fichiers partagés modifiés, à annoncer aux deux autres.

@@ -143,6 +143,9 @@ Les champs JSON reçus de l'API gardent le `snake_case` du contrat
   sans lister les fichiers à inclure.
 - L'équipe pousse directement sur `main`. Rappeler à l'utilisateur de faire
   `git pull --rebase` avant de commencer et avant de pousser.
+- Rappeler aussi, une fois par poste, de lancer `git config pull.rebase true`
+  dans le dépôt : `git pull` fait alors le rebase tout seul. L'IA ne lance pas
+  cette commande elle-même.
 - Les messages suggérés suivent la convention : en français, préfixés par le
   nom du module (`parsers: ajoute le parsing des échecs de mot de passe d'auth.log`),
   un seul domaine par commit. Si la tâche touche plusieurs domaines, suggérer

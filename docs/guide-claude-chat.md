@@ -45,6 +45,11 @@ et CONTRIBUTING.md présents dans les connaissances du projet :
 Quand un contrat change sur `main`, remplacer le fichier dans les connaissances
 du projet, sinon Claude travaille sur une version périmée.
 
+## Une fois par poste
+
+Dans le dépôt, lancer `git config pull.rebase true` : un simple `git pull`
+fait alors le rebase tout seul.
+
 ## À chaque tâche
 
 1. Récupérer le travail des autres : `git pull --rebase`.
