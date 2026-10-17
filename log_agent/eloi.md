@@ -556,3 +556,177 @@
 - Décisions : réglage local au dépôt (sans `--global`), pour ne pas changer
   les autres projets de chacun.
 - À faire / à signaler : fichiers partagés modifiés, à annoncer aux deux autres.
+
+## 2026-10-17 : décisions des sections 4, 5, 7, 8 de A-DECIDER.md
+
+- Demande : reporter les réponses d'Eloi aux sections 4 (interfaces), 5
+  (scoreur), 7 (labo) et 8 (fixtures), et ajouter les tâches labo qui en
+  découlent.
+- Fait : colonnes « Décision » remplies pour 4.1 à 4.10, 5.1 à 5.7, 7.1 à 7.8
+  (sauf 7.3 et 7.4 restés ouverts) et 8.1 à 8.3 ; explications étoffées pour
+  7.4 et 4.9. `lab/TODO.md` : tâches ajoutées pour l'outillage attaquant
+  (gobuster, enchaînement d'étapes) et de nouvelles techniques (`dir_enum`,
+  `sql_injection`).
+- Fichiers : `A-DECIDER.md`, `lab/TODO.md`, `log_agent/eloi.md`.
+- Décisions : réponses d'Eloi seul, à valider à trois.
+- À faire / à signaler : plusieurs décisions touchent des contrats ou des
+  fichiers partagés et sortent du périmètre labo (tâches de contrat à part,
+  à faire à trois) :
+  - 4.7 `ALERT_EVENTS_MAX` passe de 32 à 50 → `backend/include/siem/alert.h`,
+    et le README (pile technique) ;
+  - 4.8 PostgreSQL au lieu de SQLite → `README.md`, `backend/Dockerfile`,
+    `docker-compose.yml`, `storage.h`, pile technique ;
+  - 4.1 `epoll` au lieu d'un thread par source → README (pile technique) ;
+  - 4.4 règles en YAML dès le début → interface détection, dépendance de
+    parsing YAML (nouvelle dépendance apt à demander à trois) ;
+  - 5.7 score calculé automatiquement après chaque alerte → `contracts/api.md`
+    (aujourd'hui `/api/score?run=<nom>`) ;
+  - 7.3 / 7.4 : format et production de la télémétrie du poste restent à
+    trancher (Eloi vérifie le format plus tard, puis accord avec le domaine A).
+
+## 2026-10-17 : licence, télémétrie du poste, confidence, archivage
+
+- Demande : trancher 7.4 (production de la télémétrie), fixer la licence (GPL
+  v3), décider la formule de `confidence`, préciser l'archivage de 4.9.
+- Fait dans `A-DECIDER.md` : 1.5 = GPL v3 ; 7.4 = `auditd` (audit appel
+  système, ne rate pas les événements brefs), migration notée dans la TODO
+  labo ; 4.6 = `confidence = min(1.0, base_règle + 0.05 × (événements −
+  seuil))` ; 4.9 reformulé (export qui vide la base vers un ZIP, un fichier par
+  alerte). README : section Licence passée en GPL v3. `lab/TODO.md` : tâche de
+  migration vers `auditd`.
+- Fichiers : `A-DECIDER.md`, `README.md`, `lab/TODO.md`, `log_agent/eloi.md`.
+- Décisions : `auditd` choisi pour une détection plus complète ; formule de
+  confidence déterministe pour être testable.
+- À faire / à signaler : la licence GPL v3 demande un fichier `LICENSE` à la
+  racine et un en-tête dans les sources (tâche à part, fichier partagé). 7.3
+  (format télémétrie) toujours ouvert, à confirmer avec le domaine A, d'autant
+  que le passage à `auditd` peut en changer le format. Décisions touchant les
+  contrats toujours en attente (voir entrée précédente).
+
+## 2026-10-17 : application des décisions + hook de proposition de commit
+
+- Demande : appliquer les décisions au-delà du périmètre (personne d'autre sur
+  le dépôt), noter les responsables, créer un hook qui vérifie la proposition
+  de commit avant chaque fin de réponse, vérifier la doc et les commandes.
+- Fait :
+  - Contrats et specs : `A-DECIDER.md` 7.3 appliqué et reporté dans
+    `contracts/lab.md` (télémétrie du poste) ; `contracts/api.md` (score
+    recalculé après chaque alerte) ; `backend/include/siem/alert.h`
+    `ALERT_EVENTS_MAX` 32 → 50 (TDD : `test_alert_holds_up_to_fifty_events`
+    dans `backend/tests/test_contracts.c`, rouge puis vert, `make test` 4/4) ;
+    `storage.h` : commentaire de `storage_open` passé à une DSN PostgreSQL.
+  - README : pile technique (`epoll`, PostgreSQL), stockage, licence GPL v3,
+    responsables (Thomas A, Farah B, Eloi C). `LICENSE` GPL v3 ajouté.
+  - Hook Stop `commit-propose.js` (+ `commit-commun.js`) en TDD
+    (`tests/commit.test.js`, 16/16) : si le dépôt a des changements non
+    commités et que la section « ## Non poussé » de `.claude/commits.md` est
+    absente ou plus vieille que le dernier fichier modifié, il bloque la fin
+    de réponse pour faire reformuler le message. Enregistré dans
+    `.claude/settings.json`. Anti-boucle via `stop_hook_active`.
+  - Vérifié : toutes les commandes `make` des docs existent ; `lab/README.md`
+    pointe sur `bin/` et `tests/` ; guide web (`docs/guide-claude-chat.md`)
+    cohérent (placeholders `<DOMAINE>`/`<PRENOM>`, `make test` dans Docker).
+- Fichiers : `A-DECIDER.md`, `contracts/lab.md`, `contracts/api.md`,
+  `backend/include/siem/alert.h`, `backend/include/siem/storage.h`,
+  `backend/tests/test_contracts.c`, `README.md`, `LICENSE`, `CONTRIBUTING.md`,
+  `.claude/settings.json`, `.claude/hooks/commit-propose.js`,
+  `.claude/hooks/commit-commun.js`, `.claude/hooks/tests/commit.test.js`,
+  `log_agent/eloi.md`.
+- Décisions : appliqué sur autorisation d'Eloi malgré le périmètre (dépôt sans
+  autre contributeur actif).
+- À faire / à signaler : la migration PostgreSQL reste à implémenter en TDD
+  (service `postgres` dans `docker-compose.yml`, `libpq` dans
+  `backend/Dockerfile` à la place de `libsqlite3`, implémentation de
+  `storage`) : le README l'annonce mais l'infra est encore en SQLite. Idem
+  pour `epoll`, le moteur de règles YAML (nouvelle dépendance apt à décider à
+  trois) et le recalcul auto du score : specs posées, code à écrire par les
+  domaines concernés. `LICENSE` GPL v3 : penser aux en-têtes de fichiers.
+
+## 2026-10-17 : split de la doc, conteneurs, règle start.sh
+
+- Demande : Thomas sur Claude web (1.3) ; déclarer que seul Eloi modifie
+  start.sh, avec un mécanisme de copie datée, noté en local non versionné ;
+  vérifier la doc de Thomas ; présenter les conteneurs Docker et alléger le
+  README via le dossier docs/ ; supprimer A-DECIDER si tout est implémenté.
+- Fait :
+  - `A-DECIDER.md` : 1.3 = Thomas. NON supprimé : la section 6 (6.1 à 6.8) et
+    la question 2.7 sont encore sans décision.
+  - `docs/conteneurs-docker.md` : présentation des services des deux compose
+    (SIEM, labo), réseau et volumes partagés, et branchement. Lien depuis le
+    README.
+  - `docs/pile-technique.md` : tableaux détaillés déplacés hors du README, qui
+    ne garde qu'un résumé et le lien. README allégé.
+  - `CLAUDE.local.md` (non versionné, ajouté à `.gitignore`) : règle
+    start.sh (seul Eloi l'édite ; l'IA passe par `start-<timestamp>.sh` puis
+    applique le plus récent et nettoie après un pull).
+- Fichiers : `A-DECIDER.md`, `README.md`, `docs/conteneurs-docker.md`,
+  `docs/pile-technique.md`, `CLAUDE.local.md` (non versionné), `.gitignore`,
+  `log_agent/eloi.md`.
+- Décisions : A-DECIDER conservé car section 6 et 2.7 non tranchées.
+- À faire / à signaler : la doc de domaine de Thomas
+  (`backend/src/collectors/CLAUDE.md`, `parsers/CLAUDE.md`) est cohérente mais
+  ne mentionne pas encore `epoll` (4.1) ni le format `agent.jsonl` (7.3) ;
+  ajouts à laisser faire par Thomas (son domaine). Trancher la section 6 et la
+  2.7 pour pouvoir supprimer `A-DECIDER.md`.
+
+## 2026-10-17 : doc de Thomas complétée, règle start.sh versionnée, doc à jour
+
+- Demande : compléter la doc de Thomas, vérifier que la doc est à jour, et
+  expliquer en version commitée la règle start.sh (un autre qu'Eloi propose une
+  copie datée, Eloi corrige ensuite).
+- Fait :
+  - Domaine A (Thomas) : `collectors/CLAUDE.md` (boucle `epoll` unique, sources
+    `/var/log/lab/` dont `agent.jsonl`) et `parsers/CLAUDE.md` (formats
+    d'entrée, ligne illisible renvoie une erreur mais reste affichée).
+  - Règle start.sh en version commitée : section « Points d'entrée partagés »
+    dans `CONTRIBUTING.md`, et bullet dans `docs/guide-claude-chat.md` pour que
+    Thomas (sur le web) la voie.
+  - Doc remise à jour : `storage/CLAUDE.md` passait encore par SQLite →
+    PostgreSQL + archivage ; `app/CLAUDE.md` supposait un thread par source →
+    `epoll` + mutex dans `main.c`.
+- Fichiers : `backend/src/collectors/CLAUDE.md`,
+  `backend/src/parsers/CLAUDE.md`, `backend/src/storage/CLAUDE.md`,
+  `backend/src/app/CLAUDE.md`, `CONTRIBUTING.md`, `docs/guide-claude-chat.md`,
+  `README.md` (lien GitHub d'Eloi), `log_agent/eloi.md`.
+- Décisions : docs de domaine d'autres (A, B) éditées pour refléter les
+  décisions, sur autorisation d'Eloi (dépôt sans autre contributeur actif).
+- À faire / à signaler : section 6 et 2.7 d'`A-DECIDER.md` toujours à trancher
+  avant de supprimer le fichier. Les en-têtes de domaine de Thomas et Farah
+  ont été touchés : à leur signaler.
+
+## 2026-10-17 : plus de rappel de rebase à chaque réponse
+
+- Demande : ne plus me rappeler le `git pull --rebase` à chaque réponse ; juste
+  s'assurer que les autres activent le rebase auto (CLAUDE.md pour Farah, guide
+  web pour Thomas).
+- Fait : section Git de `CLAUDE.md` réécrite, le rappel récurrent supprimé au
+  profit de l'activation unique `git config pull.rebase true`, ciblée Farah
+  (Claude Code) et Thomas (`docs/guide-claude-chat.md`, déjà en place).
+- Fichiers : `CLAUDE.md`, `log_agent/eloi.md`.
+- Décisions : aucune.
+- À faire / à signaler : rien de neuf.
+
+## 2026-10-17 : suppression de A-DECIDER.md
+
+- Demande : supprimer `A-DECIDER.md`, section 6 et 2.7 désormais tranchées
+  (propositions validées).
+- Fait :
+  - Décisions restantes consignées avant suppression : `contracts/api.md`
+    (généralités : port 8080, pas d'auth, CORS, pagination, format d'erreurs ;
+    section 6) ; `README.md` (pages du dashboard, code tiers dans
+    `backend/third_party/` partagé pour 2.7) ; `docs/pile-technique.md`
+    (routing React Router + hooks, pas de lib d'état, 6.8).
+  - Toutes les références à `A-DECIDER.md` nettoyées dans les docs et le code
+    (CLAUDE.md, CONTRIBUTING.md, contracts/, docs/, les CLAUDE.md de domaine,
+    lab/TODO.md, lab/bank/poste_default/README.md, lab/lib/host_telemetry.py).
+    Les anciennes entrées de ce journal gardent leurs mentions (on ne réécrit
+    pas le passé).
+  - `A-DECIDER.md` supprimé.
+- Fichiers : `A-DECIDER.md` (supprimé), `contracts/api.md`, `README.md`,
+  `docs/pile-technique.md`, `CLAUDE.md`, `CONTRIBUTING.md`, `contracts/lab.md`,
+  `backend/src/{collectors,parsers,storage,app}/CLAUDE.md`, `lab/TODO.md`,
+  `lab/bank/poste_default/README.md`, `lab/lib/host_telemetry.py`,
+  `log_agent/eloi.md`.
+- Décisions : propositions des sections 6 et 2.7 validées telles quelles.
+- À faire / à signaler : `host_telemetry.py` (commentaire seul) édité après avoir
+  lancé la suite du labo (115/115). Rien d'autre en attente.

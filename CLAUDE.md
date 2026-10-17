@@ -48,7 +48,7 @@ le sujet modifié, au minimum :
 - les `CLAUDE.md` concernés (racine et dossiers) ;
 - `docs/guide-claude-chat.md`, seule doc lue par ceux qui utilisent Claude
   dans le navigateur : toute règle ajoutée ici doit aussi y figurer ;
-- `lab/README.md`, `contracts/README.md`, `A-DECIDER.md` si le sujet les touche.
+- `lab/README.md`, `contracts/README.md` si le sujet les touche.
 
 Le `README.md` reste concis : il présente le projet, la répartition, les
 contrats et le démarrage, puis renvoie vers le détail. Une explication longue
@@ -141,11 +141,12 @@ Les champs JSON reçus de l'API gardent le `snake_case` du contrat
   fichiers indexés). C'est l'utilisateur qui fait tout git lui-même.
 - À la fin d'une tâche, l'IA se contente de suggérer le message de commit,
   sans lister les fichiers à inclure.
-- L'équipe pousse directement sur `main`. Rappeler à l'utilisateur de faire
-  `git pull --rebase` avant de commencer et avant de pousser.
-- Rappeler aussi, une fois par poste, de lancer `git config pull.rebase true`
-  dans le dépôt : `git pull` fait alors le rebase tout seul. L'IA ne lance pas
-  cette commande elle-même.
+- L'équipe pousse directement sur `main`. Le rebase au `pull` doit être activé
+  une fois par poste avec `git config pull.rebase true` : ensuite `git pull`
+  rebase tout seul. Ne pas rappeler le rebase à chaque réponse ; vérifier
+  seulement que chacun l'a activé une fois (ce rappel figure ici pour Farah,
+  sur Claude Code, et dans `docs/guide-claude-chat.md` pour Thomas, sur le web).
+  L'IA ne lance pas cette commande elle-même.
 - Les messages suggérés suivent la convention : en français, préfixés par le
   nom du module (`parsers: ajoute le parsing des échecs de mot de passe d'auth.log`),
   un seul domaine par commit. Si la tâche touche plusieurs domaines, suggérer

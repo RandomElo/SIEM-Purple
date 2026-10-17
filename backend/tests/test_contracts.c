@@ -26,10 +26,16 @@ static void test_severity_levels_are_ordered(void) {
     TEST_ASSERT_TRUE(SEVERITY_MEDIUM < SEVERITY_HIGH);
 }
 
+/* A-DECIDER 4.7: an alert holds up to 50 events. */
+static void test_alert_holds_up_to_fifty_events(void) {
+    TEST_ASSERT_EQUAL_INT(50, ALERT_EVENTS_MAX);
+}
+
 int main(void) {
     UNITY_BEGIN();
     RUN_TEST(test_event_zero_initialized_is_not_stored);
     RUN_TEST(test_alert_rule_holds_scorer_technique_name);
     RUN_TEST(test_severity_levels_are_ordered);
+    RUN_TEST(test_alert_holds_up_to_fifty_events);
     return UNITY_END();
 }

@@ -2,6 +2,14 @@
 
 Toutes les réponses sont en JSON. Les timestamps sont en millisecondes epoch UTC.
 
+## Généralités
+
+- Port : `8080`. Le front de dev (Vite) tourne sur `5173`.
+- Authentification : aucune, l'API n'écoute que sur la machine locale.
+- CORS : `http://localhost:5173` autorisé en développement.
+- Pagination : `since` (ms) et `limit`.
+- Erreurs : `{"error": "message"}` avec le code HTTP adapté.
+
 ## `GET /api/events?since=<ms>&limit=<n>`
 
 ```json
@@ -15,6 +23,9 @@ Toutes les réponses sont en JSON. Les timestamps sont en millisecondes epoch UT
 ```
 
 ## `GET /api/score`
+
+Le score est recalculé automatiquement à chaque nouvelle alerte ; cet endpoint
+renvoie le dernier résultat.
 
 ```json
 { "true_positives": 4, "false_negatives": 2, "false_positives": 1, "mean_detection_ms": 8200, "by_technique": [{ "technique": "ssh_bruteforce", "detected": true, "detection_ms": 12000 }] }

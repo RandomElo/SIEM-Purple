@@ -17,7 +17,19 @@ Volume Docker `siem-purple-lab-logs`, créé par `make lab-shared`. Les cibles y
 |---|---|---|
 | `cible-ssh` | `/var/log/lab/ssh/auth.log` | syslog standard de sshd |
 | `cible-web` | `/var/log/lab/web/access.log` | format `combined` de nginx |
-| `cible-poste` | `/var/log/lab/poste/agent.jsonl` | à définir (processus, connexions) |
+| `cible-poste` | `/var/log/lab/poste/agent.jsonl` | JSON Lines, un événement par ligne (voir ci-dessous) |
+
+### Télémétrie de `cible-poste` (`agent.jsonl`)
+
+Une ligne JSON par événement. Champs communs à tous : `type`, `timestamp_ms`
+(epoch ms UTC), `host`.
+
+- `new_process` : `pid`, `ppid`, `user`, `exe`, `cmdline`.
+- `outbound_conn` : `pid`, `proc`, `dest_ip`, `dest_port`, `proto`.
+
+Exemples et scénarios producteurs : `lab/bank/poste_default/README.md`. Si la
+cible passe à `auditd`, de nouveaux champs peuvent s'ajouter ;
+à revoir alors avec le domaine A.
 
 ## Vérité terrain
 

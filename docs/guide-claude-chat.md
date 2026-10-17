@@ -31,6 +31,10 @@ et CONTRIBUTING.md présents dans les connaissances du projet :
 - Donne toujours le chemin complet de chaque fichier, et le fichier entier
   quand tu le modifies (pas un extrait), pour que je puisse le copier tel quel.
 - Ne touche pas au code qui n'est pas lié à ma demande.
+- Ne modifie jamais `start.sh` (racine) ni `lab/bin/start.sh` en place : ils
+  sont tenus par Eloi. Si un changement y est nécessaire, propose-le dans une
+  copie datée `start-<timestamp>.sh` qu'Eloi reportera lui-même (voir
+  CONTRIBUTING.md).
 - Si ta modification rend une doc obsolète (README.md, CONTRIBUTING.md, un
   CLAUDE.md, ce guide), donne aussi la version mise à jour de cette doc.
 - Garde le README.md concis : le détail va dans un document à part

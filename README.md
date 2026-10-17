@@ -57,9 +57,9 @@ demandera aucun changement côté SIEM.
 | **Collecteurs** | Ingestion des sources (auth, syslog, réseau, agent) | réseau, I/O, concurrence |
 | **Normalisation** | Parsing de chaque format vers un schéma d'événement commun | parsing, structures de données |
 | **Moteur de détection** | Règles par signature, seuils/fenêtres, corrélation multi-sources | algorithmique, temps réel |
-| **Stockage** | Événements et alertes (SQLite ou append-only) | bases de données |
+| **Stockage** | Événements et alertes (PostgreSQL) | bases de données |
 | **Scoreur** | Confronte détections ↔ vérité terrain | métriques, évaluation |
-| **Tableau de bord** | Timeline, score par règle, chaînes d'attaque | interface |
+| **Tableau de bord** | Timeline, alertes, score par technique, chaînes d'attaque | interface |
 
 ---
 
@@ -190,9 +190,9 @@ Inscrivez votre nom dans la colonne « Responsable ». Les règles de travail
 
 | Domaine | Responsable | Contenu | Dossiers |
 |---|---|---|---|
-| A. Ingestion | _à compléter_ | Collecteurs et parsers | `backend/src/collectors/`, `backend/src/parsers/` |
-| B. Cœur | _à compléter_ | Stockage, détection, scoreur | `backend/src/storage/`, `backend/src/detection/`, `backend/src/scorer/` |
-| C. Exposition | _à compléter_ | Programme principal (`main.c`), API REST/WebSocket, dashboard | `backend/src/app/`, `backend/src/api/`, `frontend/` |
+| A. Ingestion | [Thomas](https://github.com/ThomasFdev) | Collecteurs et parsers | `backend/src/collectors/`, `backend/src/parsers/` |
+| B. Cœur | [Farah](https://github.com/Farahm06) | Stockage, détection, scoreur | `backend/src/storage/`, `backend/src/detection/`, `backend/src/scorer/` |
+| C. Exposition | [Eloi](https://github.com/RandomElo) | Programme principal (`main.c`), API REST/WebSocket, dashboard | `backend/src/app/`, `backend/src/api/`, `frontend/` |
 | Labo | Eloi | Cibles Docker et scénarios d'attaque simples, en attendant le harness | `lab/` |
 
 ### Contrats
@@ -224,6 +224,11 @@ trois : `backend/CMakeLists.txt`, `backend/Dockerfile`, `backend/.clang-format`,
 `Makefile`, `CLAUDE.md`, `CONTRIBUTING.md`, `README.md`, `.claude/settings.json`,
 `.claude/hooks/`, `.claude/skills/`.
 
+Le code tiers copié dans le dépôt (bibliothèque absente des paquets Debian, par
+exemple mongoose) vit dans `backend/third_party/`, exclu de clang-format et
+clang-tidy. C'est un emplacement partagé : on n'y touche qu'à trois, y compris
+pour les mises à jour de sécurité.
+
 ---
 
 ## Démarrage
@@ -244,6 +249,9 @@ Le dashboard démarre avec `docker compose --profile frontend up` une fois le
 projet Vite initialisé dans `frontend/`. Le labo se branche sur le SIEM par un
 réseau et un volume Docker décrits dans `contracts/lab.md`.
 
+Le détail des conteneurs (SIEM, labo, réseau et volumes partagés) est dans
+[`docs/conteneurs-docker.md`](docs/conteneurs-docker.md).
+
 ---
 
 ## Pile technique
@@ -257,58 +265,15 @@ de leur côté, en TDD, et une CI vérifie tout à chaque push.
 
 Plateforme : **Linux** (télémétrie via `/proc`, journald, `auth.log`).
 
-### Backend (cœur en C)
-
-| Terme | Rôle |
-|---|---|
-| **C11** | Version 2011 du C, celle utilisée ; conforts modernes, toujours bas niveau. |
-| **CMake** | Génère le build multi-modules à partir d'une description unique. |
-| **libpcap** | Capture de paquets réseau (derrière Wireshark/tcpdump) ; alimente les collecteurs. |
-| **`epoll` / pthreads** | Ingestion temps réel : une boucle d'événements ou un thread par source. |
-| **SQLite** | Base SQL dans un seul fichier, sans serveur ; stocke événements et alertes. |
-| **cJSON** | Lecture/écriture de JSON en C ; sérialise événements et vérité terrain. |
-| **mongoose** | Serveur HTTP + WebSocket en un fichier ; expose l'API et pousse les alertes. |
-| **REST** | API par URL (`/api/events`) renvoyant du JSON ; le front demande, le back répond. |
-| **WebSocket** | Connexion permanente bidirectionnelle ; le serveur pousse les alertes en direct. |
-
-### Frontend (dashboard)
-
-| Terme | Rôle |
-|---|---|
-| **Vite** | Outil de dev front : serveur local instantané + build optimisé. |
-| **React** | Interface en composants réutilisables pilotés par l'état. |
-| **TypeScript** | JavaScript typé ; attrape les erreurs avant l'exécution. |
-| **Tailwind** | CSS par classes utilitaires ; stylisation rapide, thème sombre. |
-| **Recharts** | Graphiques React : timelines, barres, courbes pour détections et scores. |
-
-### Tests (TDD)
-
-| Terme | Rôle |
-|---|---|
-| **Unity** | Framework de test unitaire C minimaliste ; idéal pour démarrer en TDD. |
-| **Vitest** | Équivalent côté front, intégré à Vite ; teste React et TypeScript. |
-
-### Qualité & CI
-
-| Terme | Rôle |
-|---|---|
-| **clang-format** | Formate le code C selon un style unique et cohérent. |
-| **clang-tidy** | Analyse statique : repère bugs probables et mauvaises pratiques. |
-| **ASan** | AddressSanitizer : détecte les erreurs mémoire à l'exécution. |
-| **UBSan** | UndefinedBehaviorSanitizer : repère les comportements indéfinis. |
-| **GitHub Actions** | CI : recompile, relance les tests et le lint à chaque push ; signale sans bloquer. |
-
-### Endpoints de l'API C
-
-| Endpoint | Rôle |
-|---|---|
-| `GET /api/events` | Flux d'événements normalisés. |
-| `GET /api/alerts` | Alertes de détection. |
-| `GET /api/score` | Matrice de confusion du scoreur. |
-| `WS /ws/live` | Alertes poussées en temps réel. |
+Backend en C11 (CMake, libpcap, `epoll`, PostgreSQL, cJSON, mongoose pour
+l'API REST + WebSocket), frontend Vite + React + TypeScript + Tailwind +
+Recharts. Tests en Unity (C) et Vitest (front), qualité par clang-format,
+clang-tidy, ASan/UBSan et une CI GitHub Actions. Le détail de chaque brique
+est dans [`docs/pile-technique.md`](docs/pile-technique.md).
 
 ---
 
 ## Licence
 
-MIT suggéré pour un projet libre
+GPL v3. Chacun peut réutiliser et modifier le code, mais tout logiciel dérivé
+qui est distribué doit lui aussi être publié sous GPL, avec son code source.

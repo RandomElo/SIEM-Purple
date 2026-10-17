@@ -38,14 +38,16 @@ conformes à `contracts/api.md`.
 
 ## Phase 0 (à trois, avant tout le reste)
 
-La liste complète des choix à faire est dans [`A-DECIDER.md`](A-DECIDER.md).
+Les choix d'équipe (schéma d'événement, contrats, stockage, labo, licence…)
+sont tranchés et reportés dans le README, les contrats et les docs. Reste à
+valider ensemble :
 
 - [ ] Valider les en-têtes de `backend/include/siem/` (types, signatures, tailles).
 - [ ] Valider `contracts/api.md` et `contracts/ground-truth.md`.
 - [ ] Écrire les premières fixtures dans `contracts/fixtures/`.
 - [x] Mettre en place CMake + Unity + `make test` dans Docker.
 - [ ] Valider `contracts/lab.md` avec le responsable du labo.
-- [ ] Inscrire les responsables dans le tableau du README.
+- [x] Inscrire les responsables dans le tableau du README.
 
 ## Workflow git
 
@@ -63,6 +65,18 @@ conflits sont rares ; ces habitudes suffisent à les éviter :
   `node` dans le PATH. Leurs tests : `node --test .claude/hooks/tests/*.test.js`.
 - Un commit ne touche qu'un seul domaine. Un changement de contrat est un
   commit à part, annoncé aux deux autres.
+
+## Points d'entrée partagés (`start.sh`)
+
+Les scripts de démarrage `start.sh` (racine) et `lab/bin/start.sh` sont tenus
+par Eloi (domaine C / labo) : lui seul les modifie directement, pour qu'ils ne
+cassent pour personne.
+
+Si quelqu'un d'autre a besoin d'un changement dans l'un de ces scripts, il ne
+l'édite pas en place : il crée à côté une copie datée `start-<timestamp>.sh`
+avec sa proposition (par exemple `start-20261017-1530.sh`) et la commite. Eloi
+la récupère au prochain `pull`, la reporte dans `start.sh`, puis supprime la
+copie. On ne garde ainsi qu'un seul `start.sh`, corrigé par son propriétaire.
 
 ## Suivi
 

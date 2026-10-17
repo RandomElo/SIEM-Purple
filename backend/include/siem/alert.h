@@ -12,7 +12,7 @@
 #include "siem/event.h"
 
 #define ALERT_RULE_MAX 64
-#define ALERT_EVENTS_MAX 32
+#define ALERT_EVENTS_MAX 50
 
 typedef struct {
     int64_t id;                /* assigned by storage, 0 until stored */

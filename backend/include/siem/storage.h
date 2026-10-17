@@ -14,8 +14,10 @@
 
 typedef struct storage storage_t;
 
-/* path is a SQLite file, or ":memory:" for tests. */
-int storage_open(const char *path, storage_t **out);
+/* dsn is a PostgreSQL connection string (A-DECIDER 4.8); tests use a
+ * disposable database. Kept as `const char *` so the backing store can change
+ * without touching callers. */
+int storage_open(const char *dsn, storage_t **out);
 void storage_close(storage_t *storage);
 
 /* Inserts and writes the generated id to *out_id (may be NULL). */

@@ -61,3 +61,6 @@ audits/
 # État local de la page de contrôle du labo
 lab/control/events.jsonl
 lab/control/state.json
+
+# Règles Claude locales au poste (non versionnées)
+CLAUDE.local.md

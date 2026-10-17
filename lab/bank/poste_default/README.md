@@ -22,11 +22,9 @@ connexions HTTP courtes (beacon, téléchargement) ne laissent pas toujours de
 
 ## Format de `agent.jsonl` (proposition du labo)
 
-Une ligne JSON par évènement. Les types reprennent le vocabulaire proposé pour
-le SIEM dans `A-DECIDER.md` (3.3). Le format exact de cette ligne reste à
-confirmer avec le domaine A (ingestion/parsers) avant qu'un collecteur ne la
-lise : voir la question 7.3 d'`A-DECIDER.md`. `contracts/lab.md` n'est pas
-modifié tant que ce n'est pas tranché à trois.
+Une ligne JSON par évènement. Le format est décrit dans `contracts/lab.md`
+(section « Télémétrie de `cible-poste` »). Si la cible passe à `auditd`, de
+nouveaux champs peuvent s'ajouter : à revoir alors avec le domaine A.
 
 Champs communs : `type`, `timestamp_ms` (epoch ms UTC), `host`.
 
