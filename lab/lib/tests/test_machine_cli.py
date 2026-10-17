@@ -7,7 +7,7 @@ import tempfile
 import unittest
 from pathlib import Path
 
-CLI = Path(__file__).resolve().parents[2] / "machine_cli.py"
+CLI = Path(__file__).resolve().parents[2] / "bin" / "machine_cli.py"
 
 
 def _write_ssh_machine(bank: Path):

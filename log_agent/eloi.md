@@ -476,3 +476,38 @@
 - À signaler : `docker-compose.yml` est un fichier partagé du labo (service
   `cible-poste` ajouté) ; `A-DECIDER.md` touché (colonnes Proposition de 7.3 et
   7.4). À annoncer aux deux autres. `contracts/lab.md` reste inchangé.
+
+## 2026-10-17 : rangement des scripts du labo dans bin/ et tests/
+
+- Demande : ranger le dossier `lab/`, où les scripts `.sh` et `.py` étaient
+  mélangés à la racine.
+- Fait : déplacement sans changement de comportement. Les points d'entrée
+  opérationnels vont dans `lab/bin/` (`start.sh`, `deploy.sh`,
+  `ensure_shared.sh`, `run_scenario.py`, `machine_cli.py`) et les scripts de
+  test dans `lab/tests/` (`run_tests.sh`, `integration_test.sh`,
+  `integration_test.py`). La racine du labo ne contient plus que les
+  sous-dossiers, `docker-compose.yml` et les `*.md`. Tous les chemins internes
+  et les référenceurs ont été recâblés (résolution de `LAB_DIR`, `cd ..`,
+  appels entre scripts, `control/actions.py`, wrappers `scenarios/*.sh`,
+  `start.sh` racine). Refactoring en TDD : suite verte avant (115), recâblage,
+  suite verte après (115), puis test d'intégration Docker réel
+  `./tests/integration_test.sh` : 31/31, télémétrie OK (auth.log 66,
+  access.log 75, agent.jsonl 22).
+- Fichiers : déplacés `lab/bin/{start,deploy,ensure_shared}.sh`,
+  `lab/bin/{run_scenario,machine_cli}.py`, `lab/tests/{run_tests,integration_test}.sh`,
+  `lab/tests/integration_test.py` ; modifiés `lab/scenarios/port_scan.sh`,
+  `lab/scenarios/ssh_bruteforce.sh`, `lab/control/actions.py`,
+  `lab/tests/{test_scripts,test_start,test_run_scenario}.py`,
+  `lab/lib/tests/test_machine_cli.py`, `lab/docker-compose.yml` (commentaire),
+  `lab/README.md`, `lab/CLAUDE.md`, `lab/bank/README.md`,
+  `lab/bank/poste_default/README.md` ; hors labo `start.sh` (racine, délègue à
+  `lab/bin/start.sh`), `README.md` (racine), `.claude/skills/tdd/SKILL.md`.
+- Décisions : layout `bin/` + `tests/` choisi par Eloi (plutôt que garder les
+  entrées à la racine). Les wrappers `scenarios/*.sh` n'avaient pas de test
+  dédié (raccourcis fins) : chemin mis à jour sans ajout de test, aucun
+  comportement nouveau.
+- À signaler : fichiers hors domaine labo touchés par simple recâblage de
+  chemin, à annoncer aux deux autres : `start.sh` racine, `README.md` racine,
+  `.claude/skills/tdd/SKILL.md`. Les commandes documentées changent
+  (`./start.sh` → `./bin/start.sh`, `./run_tests.sh` → `./tests/run_tests.sh`,
+  etc.). `contracts/` inchangé.

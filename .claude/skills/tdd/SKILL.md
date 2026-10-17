@@ -23,10 +23,10 @@ Follow the root `CLAUDE.md` (naming, `make` commands, fixtures in `contracts/fix
 
 - **C backend**: `tests/test_<file>.c` declared with `siem_add_test()`, run by `make test` (Unity, ASan/UBSan). Test public functions, error returns and edge cases (empty, NULL, too long). Use the fixtures, never another module's internals.
 - **React / TypeScript frontend**: Vitest + Testing Library, `<File>.test.tsx` next to the file. Test what the user sees and does (`render`, `screen.getByRole`, `userEvent`), not implementation details. A component change, a new prop, a new state, a style that carries meaning (an alert colored by severity, a hidden element) gets a test: assert the role, text, attribute, class or visibility. Hooks with `renderHook`, API calls with mocked `fetch` on data shaped by `contracts/api.md`.
-- **Python lab**: tests in `lab/tests/`, run by `lab/run_tests.sh`. Pure functions directly, side effects with fakes (see `lab/tests/shimlib.py`).
+- **Python lab**: tests in `lab/tests/`, run by `lab/tests/run_tests.sh`. Pure functions directly, side effects with fakes (see `lab/tests/shimlib.py`).
 - **Shell scripts**: run the script in a temp directory with stubbed commands on `PATH` (a fake `docker`, `ssh`, `nmap` that logs its arguments), assert exit code, output and the commands it issued.
 - **Dockerfile / image**: a test that builds the image and runs a command in it to assert what the change brings (package present, user, exposed port, entrypoint behavior, permissions), like `lab/tests/test_attacker_image.py`. See it fail on the current image, then change the Dockerfile.
-- **docker-compose / network / lab VMs and containers**: two levels. Offline: parse the compose file and assert services, networks (`internal: true`), volumes, healthchecks. Real: `lab/integration_test.sh` deploys the targets, runs the attacks and checks ground truth and telemetry. Run it yourself when Docker is available; mocked tests alone never prove a container change.
+- **docker-compose / network / lab VMs and containers**: two levels. Offline: parse the compose file and assert services, networks (`internal: true`), volumes, healthchecks. Real: `lab/tests/integration_test.sh` deploys the targets, runs the attacks and checks ground truth and telemetry. Run it yourself when Docker is available; mocked tests alone never prove a container change.
 - **Claude hooks** (`.claude/hooks/`): `node --test .claude/hooks/tests/*.test.js`.
 
 ## When something seems untestable

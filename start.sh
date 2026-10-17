@@ -15,4 +15,4 @@ if ! docker compose up -d --build siem; then
 fi
 
 echo "== Labo (réseau, attaquant, page de contrôle) =="
-exec ./lab/start.sh
+exec ./lab/bin/start.sh

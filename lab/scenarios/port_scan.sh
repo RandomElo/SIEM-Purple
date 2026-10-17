@@ -6,4 +6,4 @@
 #   PORTS=1-1024 ./scenarios/port_scan.sh
 set -euo pipefail
 cd "$(dirname "$0")/.."
-exec python3 run_scenario.py port_scan
+exec python3 bin/run_scenario.py port_scan

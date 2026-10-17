@@ -12,7 +12,7 @@ vérité terrain. Voir `lab/README.md`.
 - Aucun secret réel : mots de passe de test uniquement, documentés comme tels.
 - Tester tout pour de vrai, pas seulement en bouchonné. Après toute
   modification d'une attaque, d'un payload, d'une cible ou du pipeline, lancer
-  `./run_tests.sh` (unitaires, hors ligne) ET `./integration_test.sh` (chaîne
+  `./tests/run_tests.sh` (unitaires, hors ligne) ET `./tests/integration_test.sh` (chaîne
   complète sur Docker réel : déploie les cibles, lance toutes les attaques,
   vérifie vérité terrain et télémétrie). Les deux doivent passer avant de
   déclarer la tâche finie. Si tu as accès à Docker sur la machine, lance

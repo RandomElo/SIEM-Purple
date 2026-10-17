@@ -3,7 +3,7 @@
 # the SIEM and created by `make lab-shared` from the repo root (see
 # contracts/lab.md), hence declared external here.
 #
-# Deploy a target from the bank with ./deploy.sh <machine>; the build context
+# Deploy a target from the bank with ./bin/deploy.sh <machine>; the build context
 # is swapped per machine through the *_BANK_DIR variables below.
 name: siem-purple-lab
 

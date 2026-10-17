@@ -4,7 +4,7 @@
 ``list``     print every machine in the bank, one per line.
 ``resolve``  print shell assignments for one machine, meant to be eval'd::
 
-    eval "$(python3 machine_cli.py resolve ssh_weak_password)"
+    eval "$(python3 bin/machine_cli.py resolve ssh_weak_password)"
     # -> MACHINE_NAME=ssh_weak_password
     #    MACHINE_SERVICE=cible-ssh
     #    MACHINE_CONTEXT=/abs/path/to/bank/ssh_weak_password
@@ -14,11 +14,11 @@ import argparse
 import sys
 from pathlib import Path
 
-sys.path.insert(0, str(Path(__file__).resolve().parent))
+sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 
 from lib.machine_bank import get_machine, load_bank  # noqa: E402
 
-DEFAULT_BANK = Path(__file__).resolve().parent / "bank"
+DEFAULT_BANK = Path(__file__).resolve().parent.parent / "bank"
 
 
 def main(argv=None) -> int:

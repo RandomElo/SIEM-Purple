@@ -5,9 +5,9 @@
 #   3. launch the web control panel (http://127.0.0.1:8090).
 # Nothing else to run by hand. Needs Docker running.
 set -euo pipefail
-cd "$(dirname "$0")"
+cd "$(dirname "$0")/.."
 
-./ensure_shared.sh
+./bin/ensure_shared.sh
 docker compose up -d --build attaquant
 # The control server prints the URLs (local + réseau) on startup.
 exec python3 control/server.py

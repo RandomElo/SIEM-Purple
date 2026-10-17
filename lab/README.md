@@ -9,6 +9,11 @@ lira ensuite.
 Tout se passe sur un réseau Docker isolé (`internal`, sans accès Internet) et
 n'utilise que des mots de passe factices.
 
+Les points d'entrée exécutables sont regroupés dans `bin/` (`start.sh`,
+`deploy.sh`, `ensure_shared.sh`, `run_scenario.py`, `machine_cli.py`) et les
+scripts de test dans `tests/` (`run_tests.sh`, `integration_test.sh`). On les
+lance depuis la racine du labo, en préfixant par le dossier (`./bin/start.sh`).
+
 ## Cibles prévues (Docker Compose, réseau isolé)
 
 | Service | Rôle | Télémétrie |
@@ -29,8 +34,8 @@ existante comme DVWA ou OWASP Juice Shop). Le format et la liste sont dans
 [`bank/README.md`](bank/README.md). Déployer une machine :
 
 ```
-./deploy.sh ssh_weak_password     # construit et lance la cible
-./machine_cli.py list             # voir la banque
+./bin/deploy.sh ssh_weak_password     # construit et lance la cible
+./bin/machine_cli.py list             # voir la banque
 ```
 
 ## Scénarios
@@ -47,7 +52,7 @@ trois familles selon la télémétrie qu'elles produisent :
   `poste/agent.jsonl` (évènements `new_process` et `outbound_conn`).
 
 La logique d'un scénario (commande à lancer, vérité terrain attendue, mesure de
-la fenêtre de temps, machine où il s'exécute) est testée ; `run_scenario.py`
+la fenêtre de temps, machine où il s'exécute) est testée ; `bin/run_scenario.py`
 n'y ajoute que l'I/O réelle (IP de l'acteur, lancement via `docker compose exec`).
 Les attaques classiques partent de l'attaquant ; les scénarios de
 post-exploitation s'exécutent sur le poste déjà compromis (`runs_on`), où un
@@ -58,13 +63,13 @@ agent les observe. Les attaques web passent par une charge générique
 poste : [`bank/poste_default/README.md`](bank/poste_default/README.md).
 
 ```
-python3 run_scenario.py web_scan          # n'importe quelle technique du registre
-python3 run_scenario.py ssh_bruteforce
-ATTEMPTS=50 python3 run_scenario.py ssh_bruteforce
+python3 bin/run_scenario.py web_scan          # n'importe quelle technique du registre
+python3 bin/run_scenario.py ssh_bruteforce
+ATTEMPTS=50 python3 bin/run_scenario.py ssh_bruteforce
 ```
 
 `scenarios/ssh_bruteforce.sh` et `scenarios/port_scan.sh` sont de simples
-raccourcis d'exemple ; `run_scenario.py <technique>` lance n'importe quel
+raccourcis d'exemple ; `bin/run_scenario.py <technique>` lance n'importe quel
 scénario du registre.
 
 ## Page de contrôle
@@ -72,7 +77,7 @@ scénario du registre.
 Pour piloter le labo depuis le navigateur plutôt qu'en ligne de commande :
 
 ```
-./start.sh                        # http://127.0.0.1:8090 (recommandé)
+./bin/start.sh                        # http://127.0.0.1:8090 (recommandé)
 python3 control/server.py         # juste la page, sans (re)démarrer l'attaquant
 ```
 
@@ -83,7 +88,7 @@ journal du labo, un événement par carte horodatée (VM déployée, attaque lan
 échecs), groupé par jour et rafraîchi tout seul. Le service ne
 dépend que de la bibliothèque standard de
 Python et tourne sur l'hôte, à côté de Docker, en écoutant sur localhost. Il
-appelle `deploy.sh` et les scénarios ; les noms sont validés contre la banque
+appelle `bin/deploy.sh` et les scénarios ; les noms sont validés contre la banque
 et une liste blanche de scénarios avant toute exécution. C'est une page propre
 au labo, volontairement séparée du dashboard du SIEM : l'attaquant et le juge
 restent distincts.
@@ -94,11 +99,11 @@ Une seule commande, qui crée le réseau et le volume partagés si besoin, déma
 l'attaquant et ouvre la page de contrôle :
 
 ```
-./start.sh                           # puis http://127.0.0.1:8090
+./bin/start.sh                           # puis http://127.0.0.1:8090
 ```
 
-En ligne de commande si tu préfères : `./deploy.sh <machine>` puis
-`python3 run_scenario.py <technique>`. Le réseau et le volume sont créés automatiquement
+En ligne de commande si tu préfères : `./bin/deploy.sh <machine>` puis
+`python3 bin/run_scenario.py <technique>`. Le réseau et le volume sont créés automatiquement
 (`ensure_shared.sh`, équivalent de `make lab-shared`), rien à lancer à la main.
 
 ## Tests
@@ -106,13 +111,13 @@ En ligne de commande si tu préfères : `./deploy.sh <machine>` puis
 Deux niveaux, les deux obligatoires :
 
 ```
-./run_tests.sh          # tests unitaires, hors ligne (bibliothèque standard, Docker bouchonné)
-./integration_test.sh   # chaîne complète sur Docker réel : toutes les attaques + télémétrie
+./tests/run_tests.sh          # tests unitaires, hors ligne (bibliothèque standard, Docker bouchonné)
+./tests/integration_test.sh   # chaîne complète sur Docker réel : toutes les attaques + télémétrie
 ```
 
 **Règle : on teste tout, pour de vrai, pas seulement en bouchonné.** Après
 toute modification d'une attaque, d'un payload, d'une cible ou du pipeline,
-lancer `./integration_test.sh` en plus de `./run_tests.sh`, et tout doit passer.
+lancer `./tests/integration_test.sh` en plus de `./tests/run_tests.sh`, et tout doit passer.
 Le test d'intégration déploie une vraie cible SSH et une vraie cible web, lance
 chaque scénario du registre, et vérifie que chacun écrit sa vérité terrain et
 que la télémétrie arrive bien (`auth.log`, `access.log`).

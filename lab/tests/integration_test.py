@@ -18,7 +18,7 @@ import tempfile
 import time
 from pathlib import Path
 
-LAB = Path(__file__).resolve().parent
+LAB = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(LAB))
 
 from lib.scenario import SCENARIOS  # noqa: E402
@@ -40,13 +40,13 @@ def volume_file(path: str) -> str:
 
 def setup():
     print("== préparation (réseau, attaquant, cibles) ==")
-    subprocess.run([str(LAB / "ensure_shared.sh")], cwd=LAB, check=True)
+    subprocess.run([str(LAB / "bin" / "ensure_shared.sh")], cwd=LAB, check=True)
     # reset telemetry so the counts below are meaningful
     run(["docker", "run", "--rm", "-v", f"{VOLUME}:/logs", "debian:12-slim",
          "sh", "-c", "rm -f /logs/ssh/auth.log /logs/web/access.log /logs/poste/agent.jsonl"])
     run(["docker", "compose", "up", "-d", "--build", "attaquant"], check=False)
     for machine in ("ssh_weak_password", "web_dir_listing", "poste_default"):
-        r = run([str(LAB / "deploy.sh"), machine])
+        r = run([str(LAB / "bin" / "deploy.sh"), machine])
         if r.returncode != 0:
             print(f"  échec déploiement {machine}:\n{r.stderr}")
             sys.exit(1)
@@ -60,7 +60,7 @@ def run_all_attacks() -> dict:
         env = dict(os.environ)
         env["LAB_RUNS_DIR"] = str(base / name)
         env["ATTEMPTS"] = "3"
-        r = run([sys.executable, "run_scenario.py", name], env=env)
+        r = run([sys.executable, str(LAB / "bin" / "run_scenario.py"), name], env=env)
         ok = r.returncode == 0
         detail = ""
         if ok:

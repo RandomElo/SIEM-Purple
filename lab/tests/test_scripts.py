@@ -11,7 +11,7 @@ POSTEX = LAB_DIR / "bank" / "poste_default" / "postex"
 class TestEnsureShared(unittest.TestCase):
     def test_creates_network_and_volume_when_missing(self):
         with ShimEnv(inspect_rc=1) as sh:
-            r = sh.run("./ensure_shared.sh")
+            r = sh.run("./bin/ensure_shared.sh")
             self.assertEqual(r.returncode, 0, r.stderr)
             calls = sh.calls()
             self.assertIn("network create --internal siem-purple-lab", calls)
@@ -19,7 +19,7 @@ class TestEnsureShared(unittest.TestCase):
 
     def test_skips_creation_when_already_present(self):
         with ShimEnv(inspect_rc=0) as sh:
-            sh.run("./ensure_shared.sh")
+            sh.run("./bin/ensure_shared.sh")
             calls = sh.calls()
             self.assertNotIn("network create", calls)
             self.assertNotIn("volume create", calls)
@@ -28,7 +28,7 @@ class TestEnsureShared(unittest.TestCase):
 class TestDeploy(unittest.TestCase):
     def test_image_machine_is_run_with_its_image_and_alias(self):
         with ShimEnv() as sh:
-            r = sh.run("./deploy.sh", "web_dvwa")
+            r = sh.run("./bin/deploy.sh", "web_dvwa")
             self.assertEqual(r.returncode, 0, r.stderr)
             calls = sh.calls()
             self.assertIn("vulnerables/web-dvwa", calls)
@@ -36,19 +36,19 @@ class TestDeploy(unittest.TestCase):
 
     def test_build_machine_goes_through_compose(self):
         with ShimEnv() as sh:
-            r = sh.run("./deploy.sh", "ssh_weak_password")
+            r = sh.run("./bin/deploy.sh", "ssh_weak_password")
             self.assertEqual(r.returncode, 0, r.stderr)
             self.assertIn("compose up -d --build cible-ssh", sh.calls())
 
     def test_poste_machine_goes_through_compose(self):
         with ShimEnv() as sh:
-            r = sh.run("./deploy.sh", "poste_default")
+            r = sh.run("./bin/deploy.sh", "poste_default")
             self.assertEqual(r.returncode, 0, r.stderr)
             self.assertIn("compose up -d --build cible-poste", sh.calls())
 
     def test_unknown_machine_fails(self):
         with ShimEnv() as sh:
-            r = sh.run("./deploy.sh", "does_not_exist")
+            r = sh.run("./bin/deploy.sh", "does_not_exist")
             self.assertNotEqual(r.returncode, 0)
 
 

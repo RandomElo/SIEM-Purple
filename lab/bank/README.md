@@ -68,5 +68,5 @@ part, signalé comme tel.
 ## Ajouter une machine
 
 1. Créer `bank/<nom>/machine.json` et `bank/<nom>/Dockerfile`.
-2. `./run_tests.sh` : le test de la banque valide le nouveau manifeste.
-3. La machine apparaît dans `./machine_cli.py list` et sur la page de contrôle.
+2. `./tests/run_tests.sh` : le test de la banque valide le nouveau manifeste.
+3. La machine apparaît dans `./bin/machine_cli.py list` et sur la page de contrôle.

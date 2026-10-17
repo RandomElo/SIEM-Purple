@@ -1,7 +1,7 @@
 """Actions behind the lab-control API: list the bank, deploy, run a scenario.
 
 Each action that changes the running lab shells out to the existing scripts
-(``deploy.sh``, ``scenarios/<name>.sh``) through an injectable ``runner`` so
+(``bin/deploy.sh``, ``bin/run_scenario.py``) through an injectable ``runner`` so
 tests never touch Docker. Names are validated against the bank and against a
 fixed scenario whitelist before anything is executed, so a request body can
 never turn into an arbitrary command.
@@ -107,7 +107,7 @@ class LabActions:
         bank = load_bank(self._bank_dir)
         machine = get_machine(bank, name)  # raises ValueError if unknown
         try:
-            _run(self._runner, [str(self._lab_dir / "deploy.sh"), machine.name])
+            _run(self._runner, [str(self._lab_dir / "bin" / "deploy.sh"), machine.name])
         except LabActionError as error:
             self.log_event("deploy", machine.name, ok=False, message=str(error))
             raise
@@ -122,7 +122,7 @@ class LabActions:
             )
         # Go through the generic Python entrypoint, which handles every
         # registered scenario (the scenarios/*.sh files are only CLI shortcuts).
-        entry = self._lab_dir / "run_scenario.py"
+        entry = self._lab_dir / "bin" / "run_scenario.py"
         try:
             _run(self._runner, [sys.executable, str(entry), name])
         except LabActionError as error:

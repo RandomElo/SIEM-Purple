@@ -147,7 +147,7 @@ commencer : des événements de test déterministes alimentent tout le reste.
 dépendance externe (Docker, conteneurs, réseau) par un faux prouve la logique,
 pas que la chaîne marche. Dès qu'une partie a une dépendance réelle, elle a
 aussi un test d'intégration qui l'exécute vraiment (par exemple
-`lab/integration_test.sh` déploie les cibles et lance toutes les attaques), et
+`lab/tests/integration_test.sh` déploie les cibles et lance toutes les attaques), et
 c'est celui-là qui doit être vert avant de déclarer la tâche finie. Un
 assistant IA qui a accès à l'environnement lance lui-même ces tests réels.
 

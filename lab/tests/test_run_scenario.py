@@ -15,7 +15,7 @@ class TestRunScenarioEndToEnd(unittest.TestCase):
     def test_ssh_bruteforce_writes_one_ground_truth_line(self):
         with ShimEnv() as sh, tempfile.TemporaryDirectory() as runs:
             sh.env["LAB_RUNS_DIR"] = runs
-            r = sh.run(sys.executable, str(LAB_DIR / "run_scenario.py"), "ssh_bruteforce")
+            r = sh.run(sys.executable, str(LAB_DIR / "bin" / "run_scenario.py"), "ssh_bruteforce")
             self.assertEqual(r.returncode, 0, r.stderr)
 
             files = list(Path(runs).rglob("ground-truth.jsonl"))
@@ -31,7 +31,7 @@ class TestRunScenarioEndToEnd(unittest.TestCase):
     def test_the_attacker_is_brought_up_and_the_payload_launched(self):
         with ShimEnv() as sh, tempfile.TemporaryDirectory() as runs:
             sh.env["LAB_RUNS_DIR"] = runs
-            sh.run(sys.executable, str(LAB_DIR / "run_scenario.py"), "port_scan")
+            sh.run(sys.executable, str(LAB_DIR / "bin" / "run_scenario.py"), "port_scan")
             calls = sh.calls()
             self.assertIn("compose up -d attaquant", calls)
             self.assertIn("port_scan.sh", calls)
@@ -39,7 +39,7 @@ class TestRunScenarioEndToEnd(unittest.TestCase):
     def test_post_exploitation_scenario_runs_on_the_poste(self):
         with ShimEnv() as sh, tempfile.TemporaryDirectory() as runs:
             sh.env["LAB_RUNS_DIR"] = runs
-            r = sh.run(sys.executable, str(LAB_DIR / "run_scenario.py"), "reverse_shell")
+            r = sh.run(sys.executable, str(LAB_DIR / "bin" / "run_scenario.py"), "reverse_shell")
             self.assertEqual(r.returncode, 0, r.stderr)
             calls = sh.calls()
             # The poste is brought up and the payload is launched inside it,
@@ -55,7 +55,7 @@ class TestRunScenarioEndToEnd(unittest.TestCase):
 
     def test_unknown_scenario_fails_without_touching_docker(self):
         with ShimEnv() as sh:
-            r = sh.run(sys.executable, str(LAB_DIR / "run_scenario.py"), "nope")
+            r = sh.run(sys.executable, str(LAB_DIR / "bin" / "run_scenario.py"), "nope")
             self.assertNotEqual(r.returncode, 0)
             self.assertNotIn("compose up", sh.calls())
 

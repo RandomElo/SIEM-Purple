@@ -6,4 +6,4 @@
 #   ATTEMPTS=50 ./scenarios/ssh_bruteforce.sh
 set -euo pipefail
 cd "$(dirname "$0")/.."
-exec python3 run_scenario.py ssh_bruteforce
+exec python3 bin/run_scenario.py ssh_bruteforce

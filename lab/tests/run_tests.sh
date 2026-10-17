@@ -5,7 +5,7 @@
 # host or in a container. If python3 is missing on the host, fall back to a
 # throwaway Python image (keeps with "nothing installed on the host").
 set -euo pipefail
-cd "$(dirname "$0")"
+cd "$(dirname "$0")/.."
 
 if command -v python3 >/dev/null 2>&1; then
   exec python3 -m unittest discover -s . -p "test_*.py" -t . "$@"

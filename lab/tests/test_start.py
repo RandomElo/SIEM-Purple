@@ -18,7 +18,7 @@ class TestStartScripts(unittest.TestCase):
 
     def test_lab_start_prepares_network_and_attacker(self):
         with ShimEnv() as sh:
-            self._run_briefly(sh, "./start.sh", cwd=LAB_DIR)
+            self._run_briefly(sh, "./bin/start.sh", cwd=LAB_DIR)
             calls = sh.calls()
             self.assertIn("network create --internal siem-purple-lab", calls)
             self.assertIn("compose up -d --build attaquant", calls)

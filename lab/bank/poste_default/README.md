@@ -13,7 +13,7 @@ sonde `/proc` et écrit une ligne JSON par évènement dans
 `contracts/lab.md`). La logique pure (diff de processus, lecture de
 `/proc/net/tcp`) vit dans `lib/poste_agent.py` et `lib/host_telemetry.py`, et
 elle est testée ; l'agent n'ajoute que la lecture réelle de `/proc` et la
-boucle de sondage, vérifiées par `integration_test.sh`.
+boucle de sondage, vérifiées par `tests/integration_test.sh`.
 
 L'agent sonde toutes les 0,2 s. Un processus ou une connexion très bref peut lui
 échapper (limite assumée d'un agent par sondage, comme un EDR léger) : les
