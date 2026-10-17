@@ -30,12 +30,12 @@ function messageCommit(texte) {
 
 // ---------- Décision (pure) ----------
 
-// Affiche seulement « Nom du commit : <message> » quand un message est prêt ;
-// sinon rien du tout. Ne bloque jamais la fin de réponse.
+// Affiche seulement « Nom du commit : <message> » quand un message est prêt et
+// pas déjà commité ; sinon rien du tout. Ne bloque jamais la fin de réponse.
 function decider(etat) {
     if (etat.stopHookActive) return { bloquer: false, systemMessage: null };
     if (!etat.aModifications) return { bloquer: false, systemMessage: null };
-    if (etat.message) {
+    if (etat.message && !etat.dejaCommite) {
         return { bloquer: false, systemMessage: `Nom du commit : ${etat.message}` };
     }
     return { bloquer: false, systemMessage: null };
@@ -46,8 +46,21 @@ function decider(etat) {
 function fichiersModifies(projet) {
     const sortie = execFileSync("git", ["-C", projet, "status", "--porcelain"], {
         encoding: "utf8",
+        stdio: ["ignore", "pipe", "ignore"],
     });
     return sortie.split("\n").filter((l) => l.trim().length > 0);
+}
+
+// Sujet du dernier commit, pour savoir si le message proposé a déjà été commité.
+function dernierSujet(projet) {
+    try {
+        return execFileSync("git", ["-C", projet, "log", "-1", "--format=%s"], {
+            encoding: "utf8",
+            stdio: ["ignore", "pipe", "ignore"],
+        }).trim();
+    } catch {
+        return "";
+    }
 }
 
 function etatDepuisDepot(projet) {
@@ -63,7 +76,8 @@ function etatDepuisDepot(projet) {
     try {
         contenu = fs.readFileSync(path.join(projet, ".claude", "commits.md"), "utf8");
     } catch {}
-    return { aModifications: true, message: messageCommit(contenu) };
+    const message = messageCommit(contenu);
+    return { aModifications: true, message, dejaCommite: message != null && message === dernierSujet(projet) };
 }
 
 module.exports = { trouverSectionNonPousse, messageCommit, decider, etatDepuisDepot };

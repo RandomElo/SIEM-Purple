@@ -82,11 +82,13 @@ class TestServerBoots(unittest.TestCase):
         self.assertIn(b'id="gate"', body)
         self.assertIn("Par quoi commencer".encode("utf-8"), body)
 
-    def test_vulnerability_tags_have_an_explanation_glossary(self):
+    def test_vulnerability_tags_have_a_custom_hover_tooltip(self):
         _status, body = self._get("/")
         text = body.decode("utf-8")
-        self.assertIn("TAG_INFO", text)         # glossary used for the tooltips
-        self.assertIn("Injection SQL", text)    # e.g. the SQLi tag explanation
+        self.assertIn("TAG_INFO", text)          # glossary feeding the tooltip
+        self.assertIn("Injection SQL", text)     # e.g. the SQLi tag explanation
+        self.assertIn("data-tip", text)          # styled CSS bubble, not native title
+        self.assertIn(".tag:hover", text)        # shown instantly on hover via CSS
 
     def test_attack_row_lets_you_tune_the_scenario_param(self):
         _status, body = self._get("/")

@@ -1076,3 +1076,23 @@
   `.claude/commits.md`, (+ copies globales hors dépôt), `log_agent/eloi.md`.
 - À signaler : le hook est enregistré aux deux niveaux, donc le message peut
   apparaître deux fois sur ce dépôt ; à dédupliquer si ça gêne.
+
+## 2026-10-17 : hook de commit, ignore un commit déjà fait + vraie bulle CSS
+
+- Demandes (Eloi) : les badges de vuln, faire une vraie bulle au survol (la
+  native est lente et moche) ; et le hook qui re-proposait un commit déjà fait.
+- Fait :
+  - Bulle CSS instantanée sur les tags (`data-tip` + `::after`/`::before`,
+    transition 0,07 s, flèche), `title` natif retiré ; `aria-label` conservé.
+  - Hook de commit : `etatDepuisDepot` compare le message de `commits.md` au
+    dernier commit (`git log -1 --format=%s`) ; `decider` n'affiche rien si
+    `dejaCommite`. Donc après un commit, le hook ne redemande plus le même.
+    Appliqué aux deux copies (projet + global).
+  - TDD d'abord (page : bulle ; hook : cas déjà-commité unitaire + intégration
+    réelle avec un vrai commit). run_tests labo 177/177 ; hooks 9/9 des deux côtés.
+- Fichiers : `lab/control/static/index.html`, `lab/control/tests/test_server.py`,
+  `.claude/hooks/commit-commun.js`, `.claude/hooks/tests/commit.test.js`,
+  `.claude/commits.md` (+ copies globales hors dépôt), `log_agent/eloi.md`.
+- À signaler : je ne peux pas lancer git moi-même (règle), c'est le hook qui lit
+  l'état git. Après un commit, réécrire un message neuf dans `commits.md` pour le
+  reste non commité.

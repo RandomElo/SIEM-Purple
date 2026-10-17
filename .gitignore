@@ -58,6 +58,9 @@ audits/
 !.claude/hooks/
 !.claude/skills/
 
+# Tests du hook de proposition de commit (workflow perso, non partagé)
+.claude/hooks/tests/commit.test.js
+
 # État local de la page de contrôle du labo
 lab/control/events.jsonl
 lab/control/state.json
