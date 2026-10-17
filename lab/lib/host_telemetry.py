@@ -7,10 +7,9 @@ agent that logs two kinds of host activity, one JSON object per line:
 - ``outbound_conn`` a connection the host opened to the outside (dest ip/port).
 
 These event types match the SIEM event vocabulary. The log format is described
-in ``contracts/lab.md``; the exact field names are the lab's and still need
-domaine A's confirmation for the parser (see ``lab/TODO.md``). The SIEM reads
-this file; only the scorer reads the ground truth. All of this stays on the
-isolated lab network.
+in ``contracts/lab.md``; the field names are the lab's and were confirmed by
+domaine A for the parser. The SIEM reads this file; only the scorer reads the
+ground truth. All of this stays on the isolated lab network.
 """
 
 from __future__ import annotations

@@ -30,11 +30,22 @@ class FakeActions:
         self.deployed.append(name)
         return {"machine": name, "service": "cible-ssh"}
 
-    def run_scenario(self, name):
+    def run_scenario(self, name, params=None):
         if name == "nope":
             raise ValueError("unknown scenario 'nope'")
         self.scenarios.append(name)
+        self.scenario_params = params
         return {"scenario": name, "ground_truth": "runs/2026-10-15/ground-truth.jsonl"}
+
+    def list_chains(self):
+        return [{"name": "full_breach", "description": "chaîne complète", "steps": ["port_scan"]}]
+
+    def run_chain(self, name):
+        if name == "nope":
+            raise ValueError("unknown chain 'nope'")
+        self.chains = getattr(self, "chains", [])
+        self.chains.append(name)
+        return {"chain": name}
 
 
 class TestRouter(unittest.TestCase):
@@ -86,6 +97,27 @@ class TestRouter(unittest.TestCase):
 
     def test_unknown_scenario_is_400(self):
         resp = self._handle("POST", "/api/scenario", {"name": "nope"})
+        self.assertEqual(resp.status, 400)
+
+    def test_run_scenario_forwards_params(self):
+        resp = self._handle(
+            "POST", "/api/scenario", {"name": "ssh_bruteforce", "params": {"attempts": "7"}}
+        )
+        self.assertEqual(resp.status, 200)
+        self.assertEqual(self.actions.scenario_params, {"attempts": "7"})
+
+    def test_list_chains(self):
+        resp = self._handle("GET", "/api/chains")
+        self.assertEqual(resp.status, 200)
+        self.assertEqual(json.loads(resp.body)[0]["name"], "full_breach")
+
+    def test_run_chain_calls_actions(self):
+        resp = self._handle("POST", "/api/chain", {"name": "full_breach"})
+        self.assertEqual(resp.status, 200)
+        self.assertEqual(self.actions.chains, ["full_breach"])
+
+    def test_unknown_chain_is_400(self):
+        resp = self._handle("POST", "/api/chain", {"name": "nope"})
         self.assertEqual(resp.status, 400)
 
     def test_unknown_route_is_404(self):

@@ -9,8 +9,8 @@
       color-scheme: dark;
       --bg: #0b0f17; --panel: #141a26; --panel2: #171e2c; --panel3: #1c2434;
       --line: #232c3d; --line2: #303b50;
-      --ink: #eef1f7; --mut: #aeb9cc; --dim: #8592a6;
-      --accent: #7c8cff; --accent2: #22d3ee;
+      --ink: #f2f5fa; --mut: #c4cede; --dim: #9fabc0;
+      --accent: #8c9bff; --accent2: #38d8f0;
       --crit: #ff6b6b; --high: #ffa94d; --med: #ffd43b; --low: #69db7c;
       --radius: 14px;
     }
@@ -67,14 +67,31 @@
     .sev-high { color: var(--high); border-color: #49341a; } .sev-high::before { background: var(--high); }
     .sev-medium { color: var(--med); border-color: #474014; } .sev-medium::before { background: var(--med); }
     .sev-low { color: var(--low); border-color: #1f3d27; } .sev-low::before { background: var(--low); }
-    .tag { font-size: 10.5px; font-weight: 600; padding: 3px 8px; border-radius: 6px; white-space: nowrap;
+    .tag { font-size: 10.5px; font-weight: 600; padding: 3px 8px; border-radius: 6px; white-space: nowrap; cursor: help;
       color: #cdd9ff; background: rgba(124,140,255,.14); border: 1px solid rgba(124,140,255,.35); }
+    .tag:hover { border-color: var(--accent); }
     .body { padding: 0 16px 16px; }
     .body h3 { margin: 0; font-size: 16px; font-family: ui-monospace, monospace; }
     .svc { font-size: 12px; color: var(--dim); margin-top: 2px; }
     .summary { margin: 10px 0 12px; font-size: 13px; color: #cfd5e1; }
     .info { font-size: 12.5px; color: var(--accent); background: none; border: 0; padding: 0; cursor: pointer; }
     .info:hover { text-decoration: underline; }
+
+    /* gate (choose a family first) */
+    .lead { color: var(--mut); font-size: 14px; margin: 0 0 18px; max-width: 70ch; }
+    .gate-grid { grid-template-columns: repeat(auto-fill, minmax(260px, 1fr)); }
+    .gate-card { cursor: pointer; }
+    .gate-card .body h3 { font-family: ui-sans-serif, system-ui, sans-serif; font-size: 17px; }
+    .gate-card .gate-count { font-size: 12px; color: var(--dim); margin-top: 2px; }
+    .gate-card .summary { color: var(--mut); }
+    .back { background: var(--panel2); border: 1px solid var(--line2); color: var(--mut); cursor: pointer;
+      border-radius: 9px; padding: 8px 14px; font-size: 13px; margin-bottom: 16px; }
+    .back:hover { color: var(--ink); border-color: var(--accent); }
+
+    /* chain cards: a clean step path instead of a pile of pills */
+    .chain-card .body h3 { font-family: ui-sans-serif, system-ui, sans-serif; font-size: 16px; }
+    .steps-path { margin: 12px 0 14px; font-size: 12.5px; line-height: 1.9; color: var(--mut); }
+    .steps-path .arr { color: var(--accent); margin: 0 7px; font-weight: 700; }
 
     /* VM status pill (red/green), shown top-right in place of severity */
     .vmstatus { display: inline-flex; align-items: center; gap: 6px; color: var(--mut); }
@@ -100,8 +117,12 @@
     .vulns b { color: var(--ink); } .vulns span { color: var(--mut); }
     .deploy-row { margin: 14px 0 4px; }
     .atk { display: flex; align-items: center; gap: 12px; padding: 11px 0; border-top: 1px solid var(--line); flex-wrap: wrap; }
-    .atk .meta { flex: 1; } .atk .meta b { font-family: ui-monospace, monospace; font-size: 13px; }
+    .atk .meta { flex: 1; } .atk .meta b { font-size: 14px; }
     .atk .meta p { margin: 2px 0 0; font-size: 12.5px; color: var(--mut); }
+    .atk .meta p.tech { font-family: ui-monospace, monospace; font-size: 11px; color: var(--dim); margin-top: 3px; }
+    .atk input.param { margin-top: 6px; background: var(--panel3); border: 1px solid var(--line2); color: var(--ink);
+      border-radius: 7px; padding: 6px 9px; font-size: 13px; font-family: ui-monospace, monospace; }
+    .atk input.param:focus { outline: none; border-color: var(--accent); }
     button.act { padding: 9px 15px; border: 0; border-radius: 9px; font-size: 13px; font-weight: 550; cursor: pointer; color: #fff;
       background: linear-gradient(135deg, var(--accent), #6d5efc); white-space: nowrap; }
     button.act.attack { background: linear-gradient(135deg, #e03131, #c92a2a); }
@@ -143,14 +164,28 @@
 
   <div class="tabs">
     <button class="tab on" data-view="cibles">Cibles</button>
+    <button class="tab" data-view="chaines">Chaînes<span class="count" id="chaincount"></span></button>
     <button class="tab" data-view="logs">Logs<span class="count" id="logcount"></span></button>
   </div>
 
   <main>
     <section class="view on" id="view-cibles">
-      <div class="kpis" id="kpis"></div>
-      <div class="section-head"><h2>Cibles</h2><div class="filters" id="filters"></div></div>
-      <div class="grid" id="machines">Chargement…</div>
+      <div id="gate">
+        <div class="section-head"><h2>Par quoi commencer ?</h2></div>
+        <p class="lead">Choisis d'abord une famille d'attaque. Tu verras ensuite seulement les cibles et les attaques qui la concernent.</p>
+        <div class="grid gate-grid" id="gate-grid">Chargement…</div>
+      </div>
+      <div id="targets" hidden>
+        <button class="back" id="gate-back">← Familles d'attaque</button>
+        <div class="section-head"><h2 id="family-title">Cibles</h2><div class="filters" id="filters"></div></div>
+        <p class="lead" id="family-lead"></p>
+        <div class="grid" id="machines">Chargement…</div>
+      </div>
+    </section>
+
+    <section class="view" id="view-chaines">
+      <div class="section-head"><h2>Chaînes d'attaque</h2></div>
+      <div class="grid" id="chains">Chargement…</div>
     </section>
 
     <section class="view" id="view-logs">
@@ -168,12 +203,55 @@
       ssh: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6"><rect x="3" y="4" width="18" height="16" rx="2"/><path d="M7 9l3 3-3 3M13 15h4"/></svg>',
       deploy: '<svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="#7c8cff" stroke-width="1.8"><path d="M5 12h14M13 6l6 6-6 6"/></svg>',
       attack: '<svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="#ff8787" stroke-width="1.8"><path d="M13 2L3 14h7l-1 8 10-12h-7z"/></svg>',
+      chain: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6"><path d="M9 12a3 3 0 0 1 3-3h2a3 3 0 0 1 0 6M15 12a3 3 0 0 1-3 3h-2a3 3 0 0 1 0-6"/></svg>',
     };
     const esc = s => String(s).replace(/[&<>]/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;" }[c]));
+    const escAttr = s => esc(s).replace(/"/g, "&quot;");
+
+    // Short explanation shown as a tooltip when hovering a vulnerability tag.
+    const TAG_INFO = {
+      "SQLi": "Injection SQL : une entrée non filtrée est concaténée dans une requête SQL, ce qui permet de la détourner (lire ou modifier la base).",
+      "XSS": "Cross-site scripting : une entrée est renvoyée sans échappement, du script injecté s'exécute dans le navigateur de la victime.",
+      "Upload": "Téléversement non filtré : un fichier exécutable (webshell) peut être envoyé puis exécuté sur le serveur.",
+      "CMDi": "Injection de commande : une entrée est passée à un shell, l'attaquant exécute des commandes système.",
+      "LFI": "Inclusion de fichier local : un paramètre de chemin permet de lire des fichiers du serveur.",
+      "Path traversal": "Traversée de chemin : des séquences ../ permettent de sortir du dossier prévu et lire des fichiers arbitraires.",
+      "SSTI": "Injection de template serveur : une expression injectée est évaluée côté serveur (jusqu'à l'exécution de code).",
+      "XXE": "Entité externe XML : un XML malveillant fait lire au parseur des fichiers locaux ou joindre des ressources.",
+      "IDOR": "Référence directe non sécurisée : changer un identifiant donne accès aux données d'autres utilisateurs.",
+      "Access control": "Contrôle d'accès cassé : des ressources ou actions sont accessibles sans l'autorisation requise.",
+      "Broken auth": "Authentification cassée : le mécanisme de connexion est contournable (session, jeton, logique faible).",
+      "Open redirect": "Redirection ouverte : un paramètre d'URL renvoie vers un domaine externe choisi par l'attaquant (phishing).",
+      "Deserialization": "Désérialisation non sûre : des données sérialisées contrôlées par l'attaquant peuvent mener à l'exécution de code.",
+      "Dir listing": "Listing de répertoires : le serveur affiche le contenu des dossiers, révélant des fichiers non liés.",
+      ".git exposed": "Dépôt .git exposé : le dossier .git servi en statique permet de reconstituer le code source.",
+      ".env exposed": "Fichier .env exposé : des secrets de configuration (identifiants, clés) sont accessibles en HTTP.",
+      "Version leak": "Fuite de version : le serveur révèle sa version, ce qui aide à cibler un exploit connu.",
+      "Info leak": "Fuite d'information : messages d'erreur ou chemins internes exposés renseignent l'attaquant.",
+      "Weak creds": "Identifiants faibles : mot de passe devinable, sans limitation des tentatives.",
+      "No throttle": "Aucune limitation : les tentatives de connexion ne sont ni ralenties ni bloquées (brute force possible).",
+      "Root login": "Connexion root directe : l'accès administrateur est permis par mot de passe, cible de choix.",
+      "Host telemetry": "Télémétrie hôte : un agent journalise processus et connexions, matière de détection pour le SIEM.",
+      "Post-exploitation": "Post-exploitation : activité d'un attaquant déjà présent (vol, exfiltration, persistance).",
+      "C2": "Command & control : canal par lequel un implant reçoit des ordres et exfiltre des données.",
+    };
+    const tagTitle = t => TAG_INFO[t] || "Vulnérabilité : " + t;
+    const tagHtml = t => `<span class="tag" title="${escAttr(tagTitle(t))}">${esc(t)}</span>`;
 
     let SCENARIOS = {};
     let STATUS = {};   // service -> {running, machine}
     let MACHINES = [];
+    let CHAINS = [];
+    let activeFamily = null;   // null = gate shown; otherwise the chosen family
+
+    // Gate families, in order, with a readable French description. "Chaînes" is a
+    // shortcut that jumps to the chains tab.
+    const FAMILIES = [
+      { name: "Reconnaissance", desc: "Cartographier la cible : ports ouverts, services, chemins web et dépôts exposés." },
+      { name: "Force brute", desc: "Deviner des identifiants en masse, sur SSH ou les formulaires de connexion web." },
+      { name: "Injection web", desc: "Détourner une entrée web : injection SQL, XSS, inclusion de fichier, commandes, templates." },
+      { name: "Post-exploitation", desc: "Une fois le poste compromis : reconnaissance, vol d'identifiants, exfiltration, persistance." },
+    ];
 
     async function call(path, body) {
       const opts = body ? { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) } : {};
@@ -217,18 +295,6 @@
     });
 
     // ---- cibles ----
-    function kpis() {
-      const byCat = c => MACHINES.filter(m => m.category === c).length;
-      const tiles = [
-        { label: "Cibles", num: MACHINES.length, cls: "accent", foot: "dans la banque" },
-        { label: "Web", num: byCat("web"), cls: "", foot: "cibles cible-web" },
-        { label: "SSH", num: byCat("ssh"), cls: "", foot: "cibles cible-ssh" },
-        { label: "Attaques", num: Object.keys(SCENARIOS).length, cls: "", foot: "scénarios" },
-      ];
-      document.getElementById("kpis").innerHTML = tiles.map(t =>
-        `<div class="kpi"><div class="label">${t.label}</div><div class="num ${t.cls}">${t.num}</div><div class="foot">${t.foot}</div></div>`).join("");
-    }
-
     function vmState(m) {
       const s = STATUS[m.service];
       if (s && s.machine === m.name && s.running) return { cls: "up", text: "en ligne" };
@@ -244,7 +310,7 @@
     function card(m) {
       const el = document.createElement("div");
       el.className = "card"; el.dataset.category = m.category || ""; el.dataset.name = m.name;
-      const tags = (m.tags || []).map(t => `<span class="tag">${esc(t)}</span>`).join("");
+      const tags = (m.tags || []).map(tagHtml).join("");
       el.innerHTML = `
         <div class="thumb">
           <div class="ico">${ICONS[m.category] || ICONS.web}</div>
@@ -275,7 +341,7 @@
 
     function openModal(m) {
       const modal = document.getElementById("modal");
-      const tags = (m.tags || []).map(t => `<span class="tag">${esc(t)}</span>`).join("");
+      const tags = (m.tags || []).map(tagHtml).join("");
       const vulns = (m.vulnerabilities || []).map(v => `<li><b>${esc(v.name)}</b> <span>${esc(v.explains || "")}</span></li>`).join("");
       modal.innerHTML = `
         <header>
@@ -303,16 +369,32 @@
       const row0 = modal.querySelector(".deploy-row"); row0.appendChild(deploy); row0.appendChild(deployStatus);
 
       const list = modal.querySelector(".atklist");
-      (m.attacks || []).forEach(name => {
+      // In the gate flow, show only the chosen family's attacks for this target.
+      const attacks = (m.attacks || []).filter(n => !activeFamily || familyOf(n) === activeFamily);
+      if (!attacks.length) list.innerHTML = '<p class="desc">Aucune attaque de cette famille sur cette cible.</p>';
+      attacks.forEach(name => {
         const s = SCENARIOS[name] || {};
         const row = document.createElement("div"); row.className = "atk";
-        row.innerHTML = `<div class="meta"><b>${esc(name)}</b><p>${esc(s.description || "")}</p></div>`;
+        row.innerHTML = `<div class="meta"><b>${esc(s.label || name)}</b><p>${esc(s.description || "")}</p><p class="tech">${esc(name)}</p></div>`;
+        // Tunable scenarios (brute force attempts, port range) get a small input.
+        let input = null;
+        if (s.param) {
+          input = document.createElement("input");
+          input.className = "param"; input.value = s.default || ""; input.size = 8;
+          input.title = s.param === "attempts" ? "Nombre de tentatives" : "Plage de ports (ex. 1-1024)";
+          input.setAttribute("aria-label", input.title);
+          row.querySelector(".meta").appendChild(input);
+        }
         const btn = document.createElement("button"); btn.className = "act attack"; btn.textContent = "Déclencher l'attaque";
         const status = document.createElement("div"); status.className = "result";
-        btn.onclick = () => run(btn, () => call("/api/scenario", { name }), {
-          title: `Attaque ${name}`, start: `Attaque ${name} en cours…`,
-          ok: () => `${name} terminée, vérité terrain dans lab/runs/.`,
-        }, status);
+        btn.onclick = () => {
+          const body = { name };
+          if (input && input.value.trim()) body["params"] = { [s.param]: input.value.trim() };
+          return run(btn, () => call("/api/scenario", body), {
+            title: `Attaque ${s.label || name}`, start: `Attaque « ${s.label || name} » en cours…`,
+            ok: () => `${s.label || name} terminée, vérité terrain dans lab/runs/.`,
+          }, status);
+        };
         row.appendChild(btn); row.appendChild(status); list.appendChild(row);
       });
       document.getElementById("backdrop").classList.add("open");
@@ -321,9 +403,9 @@
     document.getElementById("backdrop").onclick = e => { if (e.target.id === "backdrop") closeModal(); };
     document.addEventListener("keydown", e => { if (e.key === "Escape") closeModal(); });
 
-    function filters() {
+    function filters(machines = MACHINES) {
       const grid = document.getElementById("machines");
-      const cats = ["toutes", ...new Set(MACHINES.map(m => m.category).filter(Boolean))];
+      const cats = ["toutes", ...new Set(machines.map(m => m.category).filter(Boolean))];
       const box = document.getElementById("filters"); box.innerHTML = "";
       cats.forEach((c, i) => {
         const chip = document.createElement("span");
@@ -333,6 +415,108 @@
           grid.querySelectorAll(".card").forEach(cd => { cd.style.display = (c === "toutes" || cd.dataset.category === c) ? "" : "none"; });
         };
         box.appendChild(chip);
+      });
+    }
+
+    // ---- gate (choisir une famille d'abord) ----
+    function familyOf(name) { return (SCENARIOS[name] || {}).family; }
+    function machineFamilies(m) {
+      return new Set((m.attacks || []).map(familyOf).filter(Boolean));
+    }
+    function techniquesInFamily(fam) {
+      return Object.values(SCENARIOS).filter(s => s.family === fam);
+    }
+
+    function renderGate() {
+      const grid = document.getElementById("gate-grid");
+      grid.innerHTML = "";
+      FAMILIES.forEach(f => {
+        const count = techniquesInFamily(f.name).length;
+        const targets = MACHINES.filter(m => machineFamilies(m).has(f.name)).length;
+        const el = document.createElement("div");
+        el.className = "card gate-card";
+        el.innerHTML = `
+          <div class="thumb"><div class="ico">${ICONS.attack}</div>
+            <div class="badges"><span class="badge">${count} attaques</span></div></div>
+          <div class="body">
+            <h3>${esc(f.name)}</h3>
+            <div class="gate-count">${targets} cible${targets > 1 ? "s" : ""} concernée${targets > 1 ? "s" : ""}</div>
+            <div class="summary">${esc(f.desc)}</div>
+          </div>`;
+        el.onclick = () => selectFamily(f.name);
+        grid.appendChild(el);
+      });
+      // Shortcut card to the chains tab.
+      const chainCard = document.createElement("div");
+      chainCard.className = "card gate-card";
+      chainCard.innerHTML = `
+        <div class="thumb"><div class="ico">${ICONS.chain}</div>
+          <div class="badges"><span class="badge">${CHAINS.length} chaînes</span></div></div>
+        <div class="body">
+          <h3>Chaînes complètes</h3>
+          <div class="gate-count">campagnes multi-étapes</div>
+          <div class="summary">Enchaîner plusieurs attaques en une campagne corrélée (reconnaissance → accès → exfiltration).</div>
+        </div>`;
+      chainCard.onclick = () => document.querySelector('.tab[data-view="chaines"]').click();
+      grid.appendChild(chainCard);
+    }
+
+    function selectFamily(fam) {
+      activeFamily = fam;
+      document.getElementById("gate").hidden = true;
+      document.getElementById("targets").hidden = false;
+      document.getElementById("family-title").textContent = fam;
+      const meta = FAMILIES.find(f => f.name === fam);
+      document.getElementById("family-lead").textContent = meta ? meta.desc : "";
+      const grid = document.getElementById("machines");
+      grid.innerHTML = "";
+      const matching = MACHINES.filter(m => machineFamilies(m).has(fam));
+      if (!matching.length) { grid.innerHTML = '<div class="empty">Aucune cible pour cette famille.</div>'; }
+      else { matching.forEach(m => grid.appendChild(card(m))); }
+      filters(matching);
+      updateDots();
+    }
+
+    function showGate() {
+      activeFamily = null;
+      document.getElementById("targets").hidden = true;
+      document.getElementById("gate").hidden = false;
+    }
+    document.getElementById("gate-back").onclick = showGate;
+
+    // ---- chaînes ----
+    function renderChains() {
+      const grid = document.getElementById("chains");
+      document.getElementById("chaincount").textContent = CHAINS.length ? `(${CHAINS.length})` : "";
+      if (!CHAINS.length) { grid.innerHTML = '<div class="empty">Aucune chaîne définie.</div>'; return; }
+      grid.innerHTML = "";
+      CHAINS.forEach(c => {
+        const el = document.createElement("div");
+        el.className = "card chain-card"; el.style.cursor = "default";
+        const path = (c.steps || [])
+          .map(s => esc((SCENARIOS[s] || {}).label || s))
+          .join('<span class="arr">→</span>');
+        el.innerHTML = `
+          <div class="thumb">
+            <div class="ico">${ICONS.chain}</div>
+            <div class="badges"><span class="badge">${(c.steps || []).length} étapes</span></div>
+          </div>
+          <div class="body">
+            <h3>${esc(c.label || c.name)}</h3>
+            <div class="svc">${esc(c.name)}</div>
+            <div class="summary">${esc(c.description || "")}</div>
+            <div class="steps-path">${path}</div>
+          </div>`;
+        const body = el.querySelector(".body");
+        const btn = document.createElement("button");
+        btn.className = "act attack wide"; btn.textContent = "⛓ Lancer la chaîne";
+        const status = document.createElement("div"); status.className = "result";
+        btn.onclick = () => run(btn, () => call("/api/chain", { name: c.name }), {
+          title: `Chaîne ${c.label}`, start: `Lancement de « ${c.label} »…`,
+          ok: () => `« ${c.label} » lancée (plusieurs étapes). Suis le déroulé dans l'onglet Logs.`,
+        }, status);
+        body.appendChild(btn); body.appendChild(status);
+        grid.appendChild(el);
       });
     }
 
@@ -354,6 +538,7 @@
     }
     function eventTitle(e) {
       if (e.kind === "deploy") return e.ok ? `VM <b>${esc(e.name)}</b> déployée` : `Échec déploiement <b>${esc(e.name)}</b>`;
+      if (e.kind === "chain") return e.ok ? `Chaîne <b>${esc(e.name)}</b> lancée` : `Échec chaîne <b>${esc(e.name)}</b>`;
       return e.ok ? `Attaque <b>${esc(e.name)}</b> lancée` : `Échec attaque <b>${esc(e.name)}</b>`;
     }
     async function refreshEvents() {
@@ -379,18 +564,20 @@
     }
 
     async function load() {
-      const grid = document.getElementById("machines");
+      const gate = document.getElementById("gate-grid");
       try {
-        const [ms, scenarios, status] = await Promise.all([
-          call("/api/machines"), call("/api/scenarios"), call("/api/status").catch(() => []),
+        const [ms, scenarios, chains, status] = await Promise.all([
+          call("/api/machines"), call("/api/scenarios"), call("/api/chains").catch(() => []),
+          call("/api/status").catch(() => []),
         ]);
         MACHINES = ms; scenarios.forEach(s => SCENARIOS[s.name] = s);
+        CHAINS = chains;
         STATUS = {}; status.forEach(r => STATUS[r.service] = r);
-        kpis();
-        grid.innerHTML = ""; ms.forEach(m => grid.appendChild(card(m)));
-        filters();
+        renderGate();
+        if (activeFamily) selectFamily(activeFamily);  // keep the view on refresh
+        renderChains();
         refreshEvents();
-      } catch (e) { grid.textContent = "Impossible de charger la banque : " + e.message; }
+      } catch (e) { gate.textContent = "Impossible de charger la banque : " + e.message; }
     }
     load();
     setInterval(refreshStatus, 4000);

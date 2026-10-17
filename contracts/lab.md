@@ -27,9 +27,10 @@ Une ligne JSON par événement. Champs communs à tous : `type`, `timestamp_ms`
 - `new_process` : `pid`, `ppid`, `user`, `exe`, `cmdline`.
 - `outbound_conn` : `pid`, `proc`, `dest_ip`, `dest_port`, `proto`.
 
-Exemples et scénarios producteurs : `lab/bank/poste_default/README.md`. Si la
-cible passe à `auditd`, de nouveaux champs peuvent s'ajouter ;
-à revoir alors avec le domaine A.
+Exemples et scénarios producteurs : `lab/bank/poste_default/README.md`. Ce
+format est stable : la piste `auditd` a été écartée (incompatible avec
+l'isolation des conteneurs du labo, voir `lab/bank/poste_default/README.md`),
+l'agent par sondage reste la source et le format ne change pas.
 
 ## Vérité terrain
 

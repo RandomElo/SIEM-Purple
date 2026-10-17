@@ -19,7 +19,18 @@ from dataclasses import dataclass
 from lib.host_telemetry import HostEvent, new_process, outbound_conn
 
 # TCP states (from the kernel) we treat as an outbound connection of interest.
-_OUTBOUND_STATES = {"01", "02"}  # ESTABLISHED, SYN_SENT
+# Besides live connections (ESTABLISHED, SYN_SENT) we also keep closing and
+# recently-closed states: a short connection (beacon, download) can open and
+# close between two polls, but it lingers in FIN_WAIT/TIME_WAIT/CLOSE_WAIT long
+# enough to still be captured, so the polling agent no longer misses it.
+_OUTBOUND_STATES = {
+    "01",  # ESTABLISHED
+    "02",  # SYN_SENT
+    "04",  # FIN_WAIT1
+    "05",  # FIN_WAIT2
+    "06",  # TIME_WAIT
+    "08",  # CLOSE_WAIT
+}
 
 
 def diff_processes(before: dict, after: dict, *, host: str, now_ms: int) -> list[HostEvent]:

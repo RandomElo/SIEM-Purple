@@ -15,12 +15,24 @@ sonde `/proc` et écrit une ligne JSON par évènement dans
 elle est testée ; l'agent n'ajoute que la lecture réelle de `/proc` et la
 boucle de sondage, vérifiées par `tests/integration_test.sh`.
 
-L'agent sonde toutes les 0,2 s. Un processus ou une connexion très bref peut lui
-échapper (limite assumée d'un agent par sondage, comme un EDR léger) : les
-connexions HTTP courtes (beacon, téléchargement) ne laissent pas toujours de
-`outbound_conn`, mais le processus qui les lance, lui, est toujours journalisé.
+L'agent sonde toutes les 0,2 s. Pour ne pas manquer les connexions courtes
+(beacon, téléchargement) qui s'ouvrent et se ferment entre deux sondages, il
+retient aussi les sockets en cours de fermeture ou récemment fermés
+(`FIN_WAIT`, `TIME_WAIT`, `CLOSE_WAIT`), qui persistent assez longtemps pour être
+vus au sondage suivant. Le processus qui lance la connexion est de toute façon
+toujours journalisé.
 
-## Format de `agent.jsonl` (proposition du labo)
+### Pourquoi pas `auditd`
+
+On a envisagé de remplacer l'agent par sondage par `auditd` (audit au niveau des
+appels système). Décision : non adopté. Le sous-système d'audit du noyau est
+global à l'hôte et n'est pas cloisonné par conteneur ; faire tourner `auditd`
+dans la cible imposerait le mode privilégié et interférerait avec l'audit de la
+machine hôte, ce qui casserait l'isolation du labo. L'agent par sondage, durci
+comme ci-dessus, couvre le besoin (processus et connexions, y compris brèves)
+tout en restant simple, testable et sans privilège.
+
+## Format de `agent.jsonl` (validé par le domaine A)
 
 Une ligne JSON par évènement. Le format est décrit dans `contracts/lab.md`
 (section « Télémétrie de `cible-poste` »). Si la cible passe à `auditd`, de
@@ -49,10 +61,15 @@ ils n'atteignent jamais que la machine attaquante, qui écoute via `attacker/sin
 | Scénario | MITRE | Produit |
 |---|---|---|
 | `host_recon` | T1082 | `new_process` (id, uname, cat /etc/passwd…) |
+| `network_discovery` | T1016 | `new_process` (ip, ss, voisins ARP, resolv.conf) |
+| `credential_access` | T1552.001 | `new_process` (/etc/shadow, clés SSH, historique) |
+| `privilege_escalation` | T1548.001 | `new_process` (SUID, sudo -l, sudoers) |
 | `suspicious_download` | T1105 | `new_process` (curl, chmod) |
 | `reverse_shell` | T1059.004 | `outbound_conn` vers l'attaquant (nc) |
+| `lateral_movement` | T1021.004 | `outbound_conn` (tentative SSH vers un autre hôte) |
 | `c2_beacon` | T1071.001 | `outbound_conn` répétées (beaconing HTTP) |
 | `data_exfil` | T1048.003 | `outbound_conn` (nc, fausse archive) |
+| `defense_evasion` | T1070.003 | `new_process` (truncate, shred, touch sur un bac à sable) |
 | `persistence_cron` | T1053.003 | `new_process` (crontab) |
 
 Les scripts sont dans `postex/`. Chaque faux mot de passe est factice et réservé

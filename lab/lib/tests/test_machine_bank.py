@@ -66,6 +66,29 @@ class TestLoadMachine(unittest.TestCase):
             machine = load_machine(path)
             self.assertEqual(machine.image, "vulnerables/web-dvwa")
 
+    def test_loads_image_env_and_companion_database(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            path = _write_machine(
+                Path(tmp),
+                "web_dvna",
+                with_dockerfile=False,
+                service="cible-web",
+                image="appsecco/dvna",
+                telemetry=["/var/log/lab/web/access.log"],
+                env={"MYSQL_HOST": "cible-web-db", "MYSQL_USER": "dvna"},
+                database={"image": "mysql:5.7", "env": {"MYSQL_DATABASE": "dvna"}},
+            )
+            machine = load_machine(path)
+            self.assertEqual(machine.env["MYSQL_HOST"], "cible-web-db")
+            self.assertEqual(machine.database["image"], "mysql:5.7")
+
+    def test_env_and_database_default_to_empty(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            path = _write_machine(Path(tmp), "ssh_weak_password")
+            machine = load_machine(path)
+            self.assertEqual(machine.env, {})
+            self.assertIsNone(machine.database)
+
     def test_rejects_machine_with_neither_image_nor_dockerfile(self):
         with tempfile.TemporaryDirectory() as tmp:
             path = _write_machine(Path(tmp), "bad", with_dockerfile=False)

@@ -144,6 +144,7 @@ _SCENARIOS = (
     ),
     _web_probe("git_dump", "T1213", "Tente de récupérer un dépôt .git exposé pour reconstituer le code source.", "web_scan"),
     _web_probe("backup_hunt", "T1595.003", "Cherche des sauvegardes et fichiers sensibles laissés accessibles.", "web_scan"),
+    _web_probe("api_enum", "T1595.003", "Énumère les endpoints d'API courants (REST, GraphQL, Swagger) pour cartographier la surface.", "web_scan"),
     Scenario(
         name="dir_enum",
         technique="dir_enum",
@@ -176,6 +177,37 @@ _SCENARIOS = (
         "T1082",
         "new_process",
         "Reconnaissance système après compromission (id, uname, sudo -l, lecture de /etc/passwd).",
+    ),
+    _postex(
+        "network_discovery",
+        "T1016",
+        "new_process",
+        "Découverte du réseau interne (interfaces, routes, voisins ARP, sockets actifs).",
+    ),
+    _postex(
+        "credential_access",
+        "T1552.001",
+        "new_process",
+        "Fouille de secrets sur le poste (/etc/shadow, clés SSH, historique, fichiers de config).",
+    ),
+    _postex(
+        "privilege_escalation",
+        "T1548.001",
+        "new_process",
+        "Recherche d'une élévation de privilèges (binaires SUID, droits sudo, sudoers).",
+    ),
+    _postex(
+        "defense_evasion",
+        "T1070.003",
+        "new_process",
+        "Effacement de traces (vidage de l'historique, suppression et antidatage de journaux).",
+    ),
+    _postex(
+        "lateral_movement",
+        "T1021.004",
+        "outbound_conn",
+        "Tentative de déplacement latéral en SSH vers un autre hôte du réseau.",
+        extra=("attaquant",),
     ),
     _postex(
         "suspicious_download",
@@ -214,6 +246,102 @@ _SCENARIOS = (
 )
 
 SCENARIOS: dict[str, Scenario] = {s.name: s for s in _SCENARIOS}
+
+# Display metadata for the control page: a technique keeps its snake_case id
+# (the detection/scorer name), but the UI shows a French label and groups it
+# under a family. The gate on the page asks for a family first. FAMILIES is the
+# ordered list of gate choices; a test checks every scenario is covered.
+FAMILIES: tuple[str, ...] = (
+    "Reconnaissance",
+    "Force brute",
+    "Injection web",
+    "Post-exploitation",
+)
+
+_FAMILY: dict[str, str] = {
+    "port_scan": "Reconnaissance",
+    "service_version_scan": "Reconnaissance",
+    "ssh_user_enum": "Reconnaissance",
+    "web_scan": "Reconnaissance",
+    "dir_enum": "Reconnaissance",
+    "git_dump": "Reconnaissance",
+    "backup_hunt": "Reconnaissance",
+    "api_enum": "Reconnaissance",
+    "ssh_bruteforce": "Force brute",
+    "ssh_root_bruteforce": "Force brute",
+    "default_login": "Force brute",
+    "http_login_bruteforce": "Force brute",
+    "sqli_login": "Injection web",
+    "sqli_union": "Injection web",
+    "sql_injection": "Injection web",
+    "xss_reflected": "Injection web",
+    "xss_stored": "Injection web",
+    "lfi": "Injection web",
+    "path_traversal": "Injection web",
+    "cmd_injection": "Injection web",
+    "ssti": "Injection web",
+    "xxe": "Injection web",
+    "open_redirect": "Injection web",
+    "idor_enum": "Injection web",
+    "file_upload_webshell": "Injection web",
+    "host_recon": "Post-exploitation",
+    "network_discovery": "Post-exploitation",
+    "credential_access": "Post-exploitation",
+    "privilege_escalation": "Post-exploitation",
+    "suspicious_download": "Post-exploitation",
+    "reverse_shell": "Post-exploitation",
+    "lateral_movement": "Post-exploitation",
+    "c2_beacon": "Post-exploitation",
+    "data_exfil": "Post-exploitation",
+    "defense_evasion": "Post-exploitation",
+    "persistence_cron": "Post-exploitation",
+}
+
+_LABEL: dict[str, str] = {
+    "port_scan": "Balayage de ports",
+    "service_version_scan": "Scan de versions de services",
+    "ssh_user_enum": "Énumération d'utilisateurs SSH",
+    "web_scan": "Scan de chemins web",
+    "dir_enum": "Énumération de répertoires (gobuster)",
+    "git_dump": "Vol de dépôt .git exposé",
+    "backup_hunt": "Recherche de sauvegardes",
+    "api_enum": "Énumération d'endpoints d'API",
+    "ssh_bruteforce": "Force brute SSH (compte admin)",
+    "ssh_root_bruteforce": "Force brute SSH (compte root)",
+    "default_login": "Essai d'identifiants par défaut",
+    "http_login_bruteforce": "Force brute du formulaire de connexion",
+    "sqli_login": "Injection SQL sur le login",
+    "sqli_union": "Injection SQL de type UNION",
+    "sql_injection": "Injection SQL ciblée",
+    "xss_reflected": "XSS réfléchi",
+    "xss_stored": "XSS stocké",
+    "lfi": "Inclusion de fichier local (LFI)",
+    "path_traversal": "Traversée de chemin",
+    "cmd_injection": "Injection de commande système",
+    "ssti": "Injection de template serveur (SSTI)",
+    "xxe": "Entité externe XML (XXE)",
+    "open_redirect": "Redirection ouverte",
+    "idor_enum": "Énumération d'objets (IDOR)",
+    "file_upload_webshell": "Téléversement de webshell",
+    "host_recon": "Reconnaissance du poste",
+    "network_discovery": "Découverte du réseau interne",
+    "credential_access": "Vol d'identifiants",
+    "privilege_escalation": "Élévation de privilèges",
+    "suspicious_download": "Téléchargement d'outil malveillant",
+    "reverse_shell": "Reverse shell",
+    "lateral_movement": "Déplacement latéral",
+    "c2_beacon": "Balise C2 (beaconing)",
+    "data_exfil": "Exfiltration de données",
+    "defense_evasion": "Effacement de traces",
+    "persistence_cron": "Persistance par tâche cron",
+}
+
+
+def describe(name: str) -> dict:
+    """Display metadata (French label + family) for a scenario id."""
+    if name not in _LABEL or name not in _FAMILY:
+        raise ValueError(f"no display metadata for scenario '{name}'")
+    return {"label": _LABEL[name], "family": _FAMILY[name]}
 
 
 def get_scenario(name: str) -> Scenario:

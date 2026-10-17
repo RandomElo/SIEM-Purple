@@ -8,7 +8,7 @@
   "summary": "Appli Node.js vulnerable illustrant l'OWASP Top 10 cote JavaScript.",
   "description": "DVNA, application Node.js/Express deliberement vulnerable : injections, controle d'acces casse, desserialisation, dependances a risque.",
   "telemetry": ["/var/log/lab/web/access.log"],
-  "telemetry_ready": false,
+  "telemetry_ready": true,
   "tags": ["SQLi", "IDOR", "Upload", "Deserialization"],
   "vulnerabilities": [
     { "name": "Injection SQL", "explains": "Les requetes ORM sont contournables par une entree malveillante." },
@@ -23,5 +23,21 @@
   "credentials": [
     { "user": "admin@dvna.test", "password": "admin123", "note": "compte de test, factice" }
   ],
-  "listens": [{ "port": 9090, "proto": "tcp" }]
+  "listens": [{ "port": 9090, "proto": "tcp" }],
+  "env": {
+    "MYSQL_HOST": "cible-web-db",
+    "MYSQL_PORT": "3306",
+    "MYSQL_USER": "dvna",
+    "MYSQL_PASSWORD": "dvna-lab-pass",
+    "MYSQL_DATABASE": "dvna"
+  },
+  "database": {
+    "image": "mysql:5.7",
+    "env": {
+      "MYSQL_ROOT_PASSWORD": "dvna-lab-root",
+      "MYSQL_DATABASE": "dvna",
+      "MYSQL_USER": "dvna",
+      "MYSQL_PASSWORD": "dvna-lab-pass"
+    }
+  }
 }

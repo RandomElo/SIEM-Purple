@@ -10,9 +10,10 @@ Tout se passe sur un réseau Docker isolé (`internal`, sans accès Internet) et
 n'utilise que des mots de passe factices.
 
 Les points d'entrée exécutables sont regroupés dans `bin/` (`start.sh`,
-`deploy.sh`, `ensure_shared.sh`, `run_scenario.py`, `machine_cli.py`) et les
-scripts de test dans `tests/` (`run_tests.sh`, `integration_test.sh`). On les
-lance depuis la racine du labo, en préfixant par le dossier (`./bin/start.sh`).
+`deploy.sh`, `ensure_shared.sh`, `run_scenario.py`, `run_chain.py`,
+`machine_cli.py`) et les scripts de test dans `tests/` (`run_tests.sh`,
+`integration_test.sh`). On les lance depuis la racine du labo, en préfixant par
+le dossier (`./bin/start.sh`).
 
 ## Cibles prévues (Docker Compose, réseau isolé)
 
@@ -45,11 +46,13 @@ trois familles selon la télémétrie qu'elles produisent :
 
 - SSH et réseau (`ssh_bruteforce`, `ssh_user_enum`, `port_scan`…) → `auth.log`,
   capture réseau ;
-- web (`web_scan`, `dir_enum`, `sqli_login`, `sql_injection`, `xss_reflected`,
-  `lfi`, `cmd_injection`, `ssti`, `xxe`…) → `access.log` ;
-- post-exploitation sur le poste (`host_recon`, `suspicious_download`,
-  `reverse_shell`, `c2_beacon`, `data_exfil`, `persistence_cron`) →
-  `poste/agent.jsonl` (évènements `new_process` et `outbound_conn`).
+- web (`web_scan`, `dir_enum`, `api_enum`, `sqli_login`, `sql_injection`,
+  `xss_reflected`, `lfi`, `cmd_injection`, `ssti`, `xxe`…) → `access.log` ;
+- post-exploitation sur le poste (`host_recon`, `network_discovery`,
+  `credential_access`, `privilege_escalation`, `suspicious_download`,
+  `reverse_shell`, `lateral_movement`, `c2_beacon`, `data_exfil`,
+  `defense_evasion`, `persistence_cron`) → `poste/agent.jsonl` (évènements
+  `new_process` et `outbound_conn`).
 
 La logique d'un scénario (commande à lancer, vérité terrain attendue, mesure de
 la fenêtre de temps, machine où il s'exécute) est testée ; `bin/run_scenario.py`
@@ -78,6 +81,20 @@ ATTEMPTS=50 python3 bin/run_scenario.py ssh_bruteforce
 raccourcis d'exemple ; `bin/run_scenario.py <technique>` lance n'importe quel
 scénario du registre.
 
+### Chaînes d'attaque
+
+Une chaîne enchaîne plusieurs scénarios en une seule campagne, pour produire une
+vraie suite corrélée (reconnaissance → accès → post-exploitation → exfiltration)
+plutôt que des actions isolées. Les chaînes sont définies dans `lib/chain.py`
+(`ssh_breach`, `web_breach`, `poste_killchain`, `full_breach`) et lancées par
+`bin/run_chain.py <chaîne>`. Chaque étape écrit sa propre ligne de vérité terrain
+sous un même run (ids séquentiels, fenêtres de temps ordonnées) : le scoreur peut
+alors les apparier comme une chaîne. Aucun changement du format de vérité terrain.
+
+```
+python3 bin/run_chain.py full_breach     # recon + accès SSH, puis post-ex du poste
+```
+
 ## Page de contrôle
 
 Pour piloter le labo depuis le navigateur plutôt qu'en ligne de commande :
@@ -87,11 +104,20 @@ Pour piloter le labo depuis le navigateur plutôt qu'en ligne de commande :
 python3 control/server.py         # juste la page, sans (re)démarrer l'attaquant
 ```
 
-La page a deux onglets. **Cibles** : chaque cible en carte, avec sa vignette,
-sa sévérité, une pastille verte/rouge qui dit si la VM est en ligne, et un
-clic ouvre un modal pour la déployer et lancer ses attaques. **Logs** : le
-journal du labo, un événement par carte horodatée (VM déployée, attaque lancée,
-échecs), groupé par jour et rafraîchi tout seul. Le service ne
+La page a trois onglets. **Cibles** : on choisit d'abord une famille d'attaque
+(Reconnaissance, Force brute, Injection web, Post-exploitation) ; la page
+n'affiche ensuite que les cibles concernées, chacune en carte (vignette,
+sévérité, pastille verte/rouge pour l'état de la VM), et un clic ouvre un modal
+pour la déployer et lancer les attaques de cette famille. Les attaques y sont
+présentées par leur nom français (l'id technique reste visible dessous), et
+chaque badge de vulnérabilité affiche une infobulle d'explication au survol. Les
+attaques réglables (brute force, balayage de ports) ont un champ pour choisir le
+nombre de tentatives ou la plage de ports.
+**Chaînes** : les chaînes d'attaque (voir ci-dessus), lançables d'un bouton.
+Une chaîne pouvant durer plusieurs minutes, elle s'exécute en arrière-plan : le
+bouton répond tout de suite et le déroulé se suit dans l'onglet Logs.
+**Logs** : le journal du labo, un événement par carte horodatée (VM déployée,
+attaque ou chaîne lancée, échecs), groupé par jour et rafraîchi tout seul. Le service ne
 dépend que de la bibliothèque standard de
 Python et tourne sur l'hôte, à côté de Docker, en écoutant sur localhost. Il
 appelle `bin/deploy.sh` et les scénarios ; les noms sont validés contre la banque
@@ -119,6 +145,7 @@ Deux niveaux, les deux obligatoires :
 ```
 ./tests/run_tests.sh          # tests unitaires, hors ligne (bibliothèque standard, Docker bouchonné)
 ./tests/integration_test.sh   # chaîne complète sur Docker réel : toutes les attaques + télémétrie
+make lab-test                 # depuis la racine : les tests unitaires du labo en conteneur (CI)
 ```
 
 **Règle : on teste tout, pour de vrai, pas seulement en bouchonné.** Après

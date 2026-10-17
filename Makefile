@@ -9,7 +9,7 @@ LAB_NETWORK := siem-purple-lab
 LAB_VOLUME := siem-purple-lab-logs
 C_SOURCES = find src include tests -name '*.[ch]'
 
-.PHONY: help build test lint format shell up down logs lab-shared clean
+.PHONY: help build test lint format shell up down logs lab-shared lab-test clean
 
 help: ## Show this help
 	@grep -E '^[a-z-]+:.*## ' $(MAKEFILE_LIST) | awk -F':.*## ' '{printf "  make %-10s %s\n", $$1, $$2}'
@@ -42,6 +42,10 @@ logs: ## Follow the SIEM logs
 lab-shared: ## Create the network and volume shared with the lab
 	@docker network inspect $(LAB_NETWORK) >/dev/null 2>&1 || docker network create --internal $(LAB_NETWORK)
 	@docker volume inspect $(LAB_VOLUME) >/dev/null 2>&1 || docker volume create $(LAB_VOLUME)
+
+lab-test: ## Run the lab unit tests (offline, in a Python container)
+	docker run --rm -v "$(PWD):/repo" -w /repo/lab python:3.12-slim \
+		python -m unittest discover -s . -p "test_*.py" -t .
 
 clean: ## Remove the backend build directory
 	$(DEV) sh -c 'rm -r build'

@@ -16,6 +16,7 @@ import json
 import os
 import socket
 import sys
+import threading
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 
@@ -98,7 +99,11 @@ def make_handler(actions: LabActions):
 def main() -> int:
     addr = os.environ.get("LAB_CONTROL_ADDR", "0.0.0.0")
     port = int(os.environ.get("LAB_CONTROL_PORT", "8090"))
-    server = ThreadingHTTPServer((addr, port), make_handler(LabActions()))
+
+    def spawn(fn):  # run a long task (a chain) off the request thread
+        threading.Thread(target=fn, daemon=True).start()
+
+    server = ThreadingHTTPServer((addr, port), make_handler(LabActions(spawn=spawn)))
     urls = startup_urls(addr, port)
     print("\n  Interface du labo prête, ouvre :")
     print(f"    local   {urls[0]}")

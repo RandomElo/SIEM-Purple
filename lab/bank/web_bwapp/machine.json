@@ -8,7 +8,7 @@
   "summary": "bWAPP : une centaine de vulnerabilites web pour s'entrainer, du plus simple au plus retors.",
   "description": "bWAPP, application PHP/MySQL deliberement buggee, couvrant injections, XSS, SSRF, inclusion de fichiers et mauvaise authentification.",
   "telemetry": ["/var/log/lab/web/access.log"],
-  "telemetry_ready": false,
+  "telemetry_ready": true,
   "tags": ["SQLi", "XSS", "SSTI", "Open redirect"],
   "vulnerabilities": [
     { "name": "Injection SQL", "explains": "De nombreux formulaires ne filtrent pas l'entree avant la requete." },

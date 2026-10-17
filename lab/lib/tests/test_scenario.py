@@ -72,6 +72,20 @@ class TestRegistry(unittest.TestCase):
             self.assertEqual(s.runs_on, "cible-poste", f"{name} should run on the poste")
             self.assertEqual(s.target.split(":")[0], "cible-poste", f"{name} should target the poste")
 
+    def test_additional_post_exploitation_techniques_are_registered(self):
+        for name in (
+            "network_discovery",
+            "credential_access",
+            "privilege_escalation",
+            "defense_evasion",
+            "lateral_movement",
+        ):
+            s = get_scenario(name)
+            self.assertEqual(s.runs_on, "cible-poste", name)
+            self.assertEqual(s.target.split(":")[0], "cible-poste", name)
+            self.assertIn(s.expected_type, {"new_process", "outbound_conn"}, name)
+            self.assertEqual(s.build_command()[0], f"/opt/postex/{name}.sh", name)
+
     def test_reverse_shell_is_registered_against_the_poste(self):
         s = get_scenario("reverse_shell")
         self.assertEqual(s.expected_type, "outbound_conn")
@@ -102,6 +116,17 @@ class TestRegistry(unittest.TestCase):
             scenario.build_command(), ["/opt/attacks/dir_enum.sh", "cible-web"]
         )
 
+    def test_api_enum_is_registered_under_reconnaissance(self):
+        from lib.scenario import describe
+
+        scenario = get_scenario("api_enum")
+        self.assertEqual(scenario.expected_type, "web_scan")
+        self.assertEqual(
+            scenario.build_command(),
+            ["/opt/attacks/http_probe.sh", "cible-web", "api_enum"],
+        )
+        self.assertEqual(describe("api_enum")["family"], "Reconnaissance")
+
     def test_sql_injection_passes_its_mode_to_the_probe(self):
         scenario = get_scenario("sql_injection")
         self.assertEqual(scenario.mitre, "T1190")
@@ -117,6 +142,20 @@ class TestRegistry(unittest.TestCase):
         self.assertEqual(scenario.expected_type, "auth_fail")
         self.assertEqual(scenario.target, "cible-ssh:22")
         self.assertEqual(scenario.mitre, "T1110.001")
+
+    def test_every_scenario_has_a_french_label_and_known_family(self):
+        from lib.scenario import FAMILIES, describe
+
+        for name in SCENARIOS:
+            info = describe(name)
+            self.assertTrue(info["label"].strip(), f"{name} has no label")
+            self.assertIn(info["family"], FAMILIES, f"{name}: {info['family']}")
+
+    def test_describe_unknown_scenario_raises(self):
+        from lib.scenario import describe
+
+        with self.assertRaises(ValueError):
+            describe("does_not_exist")
 
     def test_get_unknown_scenario_raises_with_names_listed(self):
         with self.assertRaises(ValueError) as caught:

@@ -8,7 +8,7 @@
   "summary": "Appli PHP OWASP Mutillidae : des dizaines de failles, niveau de securite reglable.",
   "description": "OWASP Mutillidae II (NOWASP), application PHP d'entrainement couvrant l'OWASP Top 10 : injections SQL, XSS, LFI, inclusion a distance, injection de commandes.",
   "telemetry": ["/var/log/lab/web/access.log"],
-  "telemetry_ready": false,
+  "telemetry_ready": true,
   "tags": ["SQLi", "XSS", "LFI", "CMDi"],
   "vulnerabilities": [
     { "name": "Injection SQL", "explains": "La plupart des pages passent l'entree directement a la base de donnees." },

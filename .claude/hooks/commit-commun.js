@@ -1,17 +1,11 @@
-// Logique partagée du hook Stop qui tient la proposition de commit à jour.
-// Règle : avant de conclure, si le dépôt a des changements non commités, la
-// section « ## Non poussé » de .claude/commits.md doit exister, être non vide
-// et plus récente que le dernier fichier modifié. Sinon on bloque la fin de
-// réponse pour que l'assistant reformule le message englobant.
+// Logique partagée du hook Stop qui propose un commit.
+// Comportement : le hook ne bloque jamais la fin de réponse. S'il reste des
+// changements non commités, il affiche directement, sans bloquer, la commande
+// git prête à copier (le message vient de la section « ## Non poussé » de
+// .claude/commits.md). Sans message prêt, il affiche un simple rappel.
 const fs = require("fs");
 const path = require("path");
 const { execFileSync } = require("child_process");
-
-const RAISON =
-    "Avant de conclure : des fichiers ont changé mais la proposition de commit " +
-    "de .claude/commits.md (section « ## Non poussé ») est absente ou périmée. " +
-    "Relis les changements et écris le message de commit englobant (un seul " +
-    "message couvrant tout le travail non poussé) dans ce fichier, puis conclus.";
 
 // ---------- Analyse de commits.md ----------
 
@@ -24,18 +18,27 @@ function trouverSectionNonPousse(texte) {
     return fin ? suite.slice(0, fin.index) : suite;
 }
 
-function sectionNonVide(texte) {
+// Première ligne non vide du premier bloc ``` de la section « Non poussé ».
+function messageCommit(texte) {
     const section = trouverSectionNonPousse(texte);
-    return section != null && section.trim().length > 0;
+    if (!section) return null;
+    const bloc = /```[^\n]*\n([\s\S]*?)```/.exec(section);
+    if (!bloc) return null;
+    const lignes = bloc[1].split("\n").map((l) => l.trim()).filter(Boolean);
+    return lignes.length ? lignes[0] : null;
 }
 
-// ---------- Décision ----------
+// ---------- Décision (pure) ----------
 
+// Affiche seulement « Nom du commit : <message> » quand un message est prêt ;
+// sinon rien du tout. Ne bloque jamais la fin de réponse.
 function decider(etat) {
-    if (etat.stopHookActive) return { bloquer: false };
-    if (!etat.aModifications) return { bloquer: false };
-    if (etat.sectionNonVide && etat.propositionAJour) return { bloquer: false };
-    return { bloquer: true, raison: RAISON };
+    if (etat.stopHookActive) return { bloquer: false, systemMessage: null };
+    if (!etat.aModifications) return { bloquer: false, systemMessage: null };
+    if (etat.message) {
+        return { bloquer: false, systemMessage: `Nom du commit : ${etat.message}` };
+    }
+    return { bloquer: false, systemMessage: null };
 }
 
 // ---------- Collecte depuis le dépôt (non pur, non testé unitairement) ----------
@@ -44,21 +47,7 @@ function fichiersModifies(projet) {
     const sortie = execFileSync("git", ["-C", projet, "status", "--porcelain"], {
         encoding: "utf8",
     });
-    return sortie
-        .split("\n")
-        .filter((l) => l.trim().length > 0)
-        .map((l) => l.slice(3).replace(/^"(.*)"$/, "$1"))
-        .map((l) => l.split(" -> ").pop());
-}
-
-function mtimeMax(projet, fichiers) {
-    let max = 0;
-    for (const f of fichiers) {
-        try {
-            max = Math.max(max, fs.statSync(path.join(projet, f)).mtimeMs);
-        } catch {}
-    }
-    return max;
+    return sortie.split("\n").filter((l) => l.trim().length > 0);
 }
 
 function etatDepuisDepot(projet) {
@@ -66,25 +55,15 @@ function etatDepuisDepot(projet) {
     try {
         fichiers = fichiersModifies(projet);
     } catch {
-        return { aModifications: false };
+        return { aModifications: false, message: null };
     }
-    if (fichiers.length === 0) return { aModifications: false };
+    if (fichiers.length === 0) return { aModifications: false, message: null };
 
-    const cheminCommits = path.join(projet, ".claude", "commits.md");
     let contenu = "";
-    let commitsMtime = 0;
     try {
-        contenu = fs.readFileSync(cheminCommits, "utf8");
-        commitsMtime = fs.statSync(cheminCommits).mtimeMs;
+        contenu = fs.readFileSync(path.join(projet, ".claude", "commits.md"), "utf8");
     } catch {}
-
-    const changesSansCommits = fichiers.filter((f) => f !== ".claude/commits.md");
-    const dernierChangement = mtimeMax(projet, changesSansCommits);
-    return {
-        aModifications: true,
-        sectionNonVide: sectionNonVide(contenu),
-        propositionAJour: commitsMtime >= dernierChangement,
-    };
+    return { aModifications: true, message: messageCommit(contenu) };
 }
 
-module.exports = { trouverSectionNonPousse, sectionNonVide, decider, etatDepuisDepot };
+module.exports = { trouverSectionNonPousse, messageCommit, decider, etatDepuisDepot };

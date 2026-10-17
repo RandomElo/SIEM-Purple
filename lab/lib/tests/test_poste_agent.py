@@ -41,6 +41,11 @@ class TestParseProcNetTcp(unittest.TestCase):
         "   1: 00000000:0016 00000000:0000 0A 00000000:00000000 "
         "00:00000000 00000000     0        0 111 1 0000000000000000 ..."
     )
+    # a short connection that already closed: remote 10.10.0.66:8080, TIME_WAIT (06)
+    TIME_WAIT = (
+        "   2: 02000A0A:A8CB 42000A0A:1F90 06 00000000:00000000 "
+        "00:00000000 00000000  1000        0 0 1 0000000000000000 ..."
+    )
     HEADER = (
         "  sl  local_address rem_address   st tx_queue rx_queue tr tm->when "
         "retrnsmt   uid  timeout inode"
@@ -66,6 +71,15 @@ class TestParseProcNetTcp(unittest.TestCase):
         self.assertEqual(event.data["dest_port"], 4444)
         self.assertEqual(event.data["proto"], "tcp")
         self.assertEqual(event.timestamp_ms, 2000)
+
+    def test_outbound_events_capture_recently_closed_short_connections(self):
+        # A beacon/download can open and close between two polls; it lingers in
+        # TIME_WAIT long enough to still be captured, so it is not missed.
+        conns = parse_proc_net_tcp("\n".join([self.HEADER, self.TIME_WAIT]))
+        events = outbound_events(conns, host="cible-poste", now_ms=3000)
+        self.assertEqual(len(events), 1)
+        self.assertEqual(events[0].data["dest_ip"], "10.10.0.66")
+        self.assertEqual(events[0].data["dest_port"], 8080)
 
     def test_outbound_events_resolve_pid_and_proc_when_possible(self):
         conns = parse_proc_net_tcp("\n".join([self.HEADER, self.ESTABLISHED]))

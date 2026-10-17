@@ -27,10 +27,28 @@ if [ -n "${MACHINE_IMAGE:-}" ] && [ "$MACHINE_SERVICE" = "cible-web" ]; then
   # an nginx "log adapter" that answers as cible-web and writes a combined
   # access.log to the shared volume (contracts/lab.md). The real image sits on
   # an internal upstream alias the adapter proxies to.
-  docker rm -f "lab-${MACHINE_SERVICE}" "lab-${MACHINE_SERVICE}-upstream" >/dev/null 2>&1 || true
+  db="lab-${MACHINE_SERVICE}-db"
+  docker rm -f "lab-${MACHINE_SERVICE}" "lab-${MACHINE_SERVICE}-upstream" "$db" >/dev/null 2>&1 || true
+
+  # Some images need a companion database (e.g. DVNA needs MySQL). Start it on an
+  # internal "<service>-db" alias, then wait until it answers before the app.
+  if [ -n "${MACHINE_DB_IMAGE:-}" ]; then
+    db_env=(); for kv in ${MACHINE_DB_ENV:-}; do db_env+=(-e "$kv"); done
+    docker run -d --name "$db" \
+      --network siem-purple-lab --network-alias "${MACHINE_SERVICE}-db" \
+      "${db_env[@]}" "$MACHINE_DB_IMAGE"
+    echo "attente de la base ${MACHINE_SERVICE}-db..."
+    for _ in $(seq 1 60); do
+      if docker exec "$db" sh -c 'mysqladmin ping -h 127.0.0.1 --silent' >/dev/null 2>&1; then break; fi
+      sleep 2
+    done
+  fi
+
+  # Environment passed to the app image (DB connection settings, ...).
+  app_env=(); for kv in ${MACHINE_ENV:-}; do app_env+=(-e "$kv"); done
   docker run -d --name "lab-${MACHINE_SERVICE}-upstream" \
     --network siem-purple-lab --network-alias "${MACHINE_SERVICE}-upstream" \
-    "$MACHINE_IMAGE"
+    "${app_env[@]}" "$MACHINE_IMAGE"
   docker build -t siem-purple-lab-adapter ./adapter
   docker run -d --name "lab-${MACHINE_SERVICE}" \
     --network siem-purple-lab --network-alias "$MACHINE_SERVICE" \

@@ -76,6 +76,32 @@ class TestMachineCliResolve(unittest.TestCase):
             self.assertIn("MACHINE_IMAGE=bkimminich/juice-shop", result.stdout)
             self.assertIn("MACHINE_PORT=3000", result.stdout)
 
+    def test_resolve_emits_companion_db_and_env(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            bank = Path(tmp) / "bank"
+            md = bank / "web_dvna"
+            md.mkdir(parents=True)
+            (md / "machine.json").write_text(
+                json.dumps(
+                    {
+                        "name": "web_dvna",
+                        "service": "cible-web",
+                        "image": "appsecco/dvna",
+                        "description": "x",
+                        "telemetry": ["/var/log/lab/web/access.log"],
+                        "listens": [{"port": 9090, "proto": "tcp"}],
+                        "env": {"MYSQL_HOST": "cible-web-db"},
+                        "database": {"image": "mysql:5.7", "env": {"MYSQL_DATABASE": "dvna"}},
+                    }
+                ),
+                encoding="utf-8",
+            )
+            result = _run(["resolve", "web_dvna", "--bank", str(bank)])
+            self.assertEqual(result.returncode, 0, result.stderr)
+            self.assertIn("MACHINE_DB_IMAGE=mysql:5.7", result.stdout)
+            self.assertIn("MYSQL_DATABASE=dvna", result.stdout)
+            self.assertIn("MYSQL_HOST=cible-web-db", result.stdout)
+
     def test_resolve_unknown_machine_fails(self):
         with tempfile.TemporaryDirectory() as tmp:
             bank = Path(tmp) / "bank"

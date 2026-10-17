@@ -11,6 +11,7 @@ from __future__ import annotations
 
 import json
 import os
+import re
 import subprocess
 import sys
 import time
@@ -19,13 +20,15 @@ from pathlib import Path
 LAB_DIR = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(LAB_DIR))
 
+from lib.chain import CHAINS  # noqa: E402
 from lib.machine_bank import get_machine, load_bank  # noqa: E402
-from lib.scenario import SCENARIOS  # noqa: E402
+from lib.scenario import SCENARIOS, describe  # noqa: E402
 
 DEFAULT_BANK = LAB_DIR / "bank"
 
-# Only registered scenarios may be launched from the web page.
+# Only registered scenarios and chains may be launched from the web page.
 KNOWN_SCENARIOS = frozenset(SCENARIOS)
+KNOWN_CHAINS = frozenset(CHAINS)
 
 
 class LabActionError(ValueError):
@@ -36,9 +39,9 @@ class LabActionError(ValueError):
     """
 
 
-def _run(runner, command):
+def _run(runner, command, env=None):
     try:
-        runner(command, check=True, capture_output=True, text=True)
+        runner(command, check=True, capture_output=True, text=True, env=env)
     except FileNotFoundError:
         raise LabActionError(
             "Docker introuvable : est-il installé et démarré ?"
@@ -65,10 +68,14 @@ def _run(runner, command):
 
 
 class LabActions:
-    def __init__(self, bank_dir: Path = DEFAULT_BANK, lab_dir: Path = LAB_DIR, runner=subprocess.run):
+    def __init__(self, bank_dir: Path = DEFAULT_BANK, lab_dir: Path = LAB_DIR, runner=subprocess.run, spawn=None):
         self._bank_dir = Path(bank_dir)
         self._lab_dir = Path(lab_dir)
         self._runner = runner
+        # How a long background task is run. Default is synchronous (runs inline);
+        # the web server injects a threaded spawn so a minutes-long chain does not
+        # hold the HTTP request open (which the browser reads as "injoignable").
+        self._spawn = spawn or (lambda fn: fn())
 
     def list_machines(self) -> list[dict]:
         bank = load_bank(self._bank_dir)
@@ -94,13 +101,28 @@ class LabActions:
         return [
             {
                 "name": s.name,
+                "label": describe(s.name)["label"],
+                "family": describe(s.name)["family"],
                 "description": s.description,
                 "technique": s.technique,
                 "mitre": s.mitre,
                 "target": s.target,
                 "expected_type": s.expected_type,
+                "param": s.param,
+                "default": s.default,
             }
             for s in (SCENARIOS[name] for name in sorted(SCENARIOS))
+        ]
+
+    def list_chains(self) -> list[dict]:
+        return [
+            {
+                "name": c.name,
+                "label": c.label,
+                "description": c.description,
+                "steps": list(c.steps),
+            }
+            for c in (CHAINS[name] for name in sorted(CHAINS))
         ]
 
     def deploy(self, name: str) -> dict:
@@ -115,21 +137,67 @@ class LabActions:
         self.log_event("deploy", machine.name, ok=True, message=f"déployée ({machine.service})")
         return {"machine": machine.name, "service": machine.service}
 
-    def run_scenario(self, name: str) -> dict:
+    def run_scenario(self, name: str, params: dict | None = None) -> dict:
         if name not in KNOWN_SCENARIOS:
             raise ValueError(
                 f"unknown scenario '{name}'; available: {sorted(KNOWN_SCENARIOS)}"
             )
+        env = self._scenario_env(params)  # validates params, raises on bad input
         # Go through the generic Python entrypoint, which handles every
         # registered scenario (the scenarios/*.sh files are only CLI shortcuts).
         entry = self._lab_dir / "bin" / "run_scenario.py"
         try:
-            _run(self._runner, [sys.executable, str(entry), name])
+            _run(self._runner, [sys.executable, str(entry), name], env=env)
         except LabActionError as error:
             self.log_event("attack", name, ok=False, message=str(error))
             raise
         self.log_event("attack", name, ok=True, message="vérité terrain écrite")
         return {"scenario": name}
+
+    @staticmethod
+    def _scenario_env(params: dict | None):
+        """Turn the page's tunable params into env vars for run_scenario.py.
+
+        Only ``attempts`` and ``ports`` are honoured, and both are strictly
+        validated: they are passed to the lab scripts, never to a shell, but we
+        still refuse anything that is not a plain count or port range.
+        """
+        if not params:
+            return None
+        env = dict(os.environ)
+        if "attempts" in params and params["attempts"] not in (None, ""):
+            value = str(params["attempts"])
+            if not value.isdigit():
+                raise ValueError("'attempts' doit être un nombre")
+            env["ATTEMPTS"] = value
+        if "ports" in params and params["ports"] not in (None, ""):
+            value = str(params["ports"])
+            if not re.fullmatch(r"[0-9]+(-[0-9]+)?(,[0-9]+(-[0-9]+)?)*", value):
+                raise ValueError("'ports' doit être une liste/plage de ports (ex. 1-1024)")
+            env["PORTS"] = value
+        return env
+
+    def run_chain(self, name: str) -> dict:
+        if name not in KNOWN_CHAINS:
+            raise ValueError(
+                f"unknown chain '{name}'; available: {sorted(KNOWN_CHAINS)}"
+            )
+        # A chain runs many scenarios in a row and can take minutes, so it runs
+        # in the background: the page gets an immediate answer and follows the
+        # progress through the events log, instead of holding the request open.
+        self.log_event("chain", name, ok=True, message="chaîne lancée (plusieurs étapes, suivre le journal)")
+        entry = self._lab_dir / "bin" / "run_chain.py"
+
+        def task():
+            try:
+                _run(self._runner, [sys.executable, str(entry), name])
+            except LabActionError as error:
+                self.log_event("chain", name, ok=False, message=str(error))
+            else:
+                self.log_event("chain", name, ok=True, message="chaîne terminée")
+
+        self._spawn(task)
+        return {"chain": name, "started": True}
 
     # --- events log ------------------------------------------------------
     def _events_file(self) -> Path:

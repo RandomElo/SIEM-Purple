@@ -13,7 +13,7 @@
     { "name": "Execution de processus non surveillee", "explains": "Un attaquant qui a un pied sur le poste peut lancer des outils (nc, curl, cron) sans blocage ; l'agent les voit, le SIEM doit les reperer." },
     { "name": "Sorties reseau libres", "explains": "Aucune restriction sur les connexions sortantes : reverse shell, beaconing C2 et exfiltration atteignent la machine attaquante." }
   ],
-  "attacks": ["host_recon", "suspicious_download", "reverse_shell", "c2_beacon", "data_exfil", "persistence_cron"],
+  "attacks": ["host_recon", "network_discovery", "credential_access", "privilege_escalation", "suspicious_download", "reverse_shell", "lateral_movement", "c2_beacon", "data_exfil", "defense_evasion", "persistence_cron"],
   "misconfigurations": [
     "aucune surveillance d'integrite ni d'execution de processus",
     "aucune regle de pare-feu sortant",

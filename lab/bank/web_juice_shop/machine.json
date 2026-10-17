@@ -15,7 +15,7 @@
     { "name": "Controle d'acces casse", "explains": "Des endpoints d'API renvoient des donnees d'autres utilisateurs sans verification." },
     { "name": "Secrets exposes", "explains": "Des jetons et chemins sensibles sont accessibles cote client." }
   ],
-  "attacks": ["web_scan", "dir_enum", "sqli_login", "sql_injection", "idor_enum", "xss_stored", "http_login_bruteforce"],
+  "attacks": ["web_scan", "dir_enum", "api_enum", "sqli_login", "sql_injection", "idor_enum", "xss_stored", "http_login_bruteforce"],
   "misconfigurations": [
     "endpoints d'API non proteges",
     "messages d'erreur et chemins sensibles exposes"

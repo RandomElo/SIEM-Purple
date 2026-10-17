@@ -831,3 +831,248 @@
   par `ATTEMPTS` (le test d'intégration utilise 3 pour rester rapide).
 - À faire / à signaler : rien en attente. Reste sur la TODO l'orchestration
   d'une chaîne multi-étapes (scan → exploitation → exfil).
+
+## 2026-10-17 : chaînes d'attaque multi-étapes
+
+- Demande (Eloi) : continuer la TODO. Point retenu : enchaîner les étapes (scan
+  → exploitation → exfiltration) en une campagne, pour que le scoreur apparie la
+  chaîne.
+- Fait :
+  - `lib/chain.py` : type `Chain` + registre (`ssh_breach`, `web_breach`,
+    `poste_killchain`, `full_breach`) et `run_chain` qui lance les scénarios en
+    séquence sous un seul `RunContext`. Chaque étape écrit sa propre ligne de
+    vérité terrain (ids séquentiels, fenêtres ordonnées) ; chaque étape tourne
+    sur le host de son scénario (`runs_on`) et est attribuée à ce host. Aucun
+    changement du contrat `ground-truth.md`.
+  - `bin/run_chain.py` : entrypoint réel (monte les hosts, résout les IP, lance
+    via `docker compose exec`).
+  - Page de contrôle : onglet « Chaînes » (API `GET /api/chains`,
+    `POST /api/chain`, actions `list_chains`/`run_chain` validées contre le
+    registre). Événements de type `chain` dans le journal.
+  - TDD : tests d'abord (registre + run_chain en fakes, entrypoint bouchonné,
+    actions, router, page servie), rouges, puis implémentation.
+- Vérifié en réel : `run_chain.py full_breach` = 10 lignes de vérité terrain sous
+  un run en ~21 s (recon/accès attribués à l'attaquant, post-ex au poste) ;
+  serveur de contrôle réel sert les 4 chaînes et la page a l'onglet.
+  `./tests/run_tests.sh` 149/149.
+- Fichiers : `lab/lib/chain.py`, `lab/bin/run_chain.py`, `lab/control/actions.py`,
+  `lab/control/router.py`, `lab/control/static/index.html`,
+  `lab/lib/tests/test_chain.py`, `lab/tests/test_run_chain.py`,
+  `lab/control/tests/test_actions.py`, `lab/control/tests/test_router.py`,
+  `lab/control/tests/test_server.py`, `lab/README.md`, `lab/TODO.md`,
+  `log_agent/eloi.md`.
+- Décisions : une chaîne = orchestration de scénarios existants sous un run, pas
+  une nouvelle « technique » unique, pour rester dans le contrat de vérité
+  terrain (une ligne par action) et laisser le scoreur corréler.
+- À faire / à signaler : restent sur la TODO des points qui croisent un autre
+  domaine ou un fichier partagé, donc hors périmètre d'une tâche labo : étendre
+  l'adaptateur aux autres images web (faisable seul, à part), valider le format
+  agent.jsonl avec Thomas, migration auditd (touche `contracts/lab.md`),
+  `make lab-test` (touche le `Makefile` partagé).
+
+## 2026-10-17 : adaptateur étendu aux autres images web
+
+- Demande (Eloi) : continuer la TODO. Point : étendre l'adaptateur de logs aux
+  images web externes restantes (webgoat, mutillidae, bwapp, dvna).
+- Fait : déploiement réel de chacune derrière l'adaptateur, vérification que
+  `access.log` se remplit, puis `telemetry_ready: true` pour celles qui marchent.
+  - `web_mutillidae` (citizenstig/nowasp) : OK (302, ~67 lignes) → true.
+  - `web_bwapp` (raesene/bwapp) : OK (302, ~68 lignes) → true.
+  - `web_webgoat` : image du manifeste erronée (`webgoat/webgoat-8.0`, pull
+    refusé) ; corrigée en `webgoat/webgoat` (port 8080), vérifiée (404 sur `/`,
+    normal car sert sous `/WebGoat`, ~68 lignes) → true.
+  - `web_dvna` (appsecco/dvna) : laissée `false`, l'image a besoin d'une base
+    MySQL liée pour démarrer (ne répond pas seule). Reste en TODO.
+- Fichiers : `lab/bank/web_mutillidae/machine.json`, `lab/bank/web_bwapp/machine.json`,
+  `lab/bank/web_webgoat/machine.json`, `lab/bank/README.md`, `lab/TODO.md`,
+  `log_agent/eloi.md`.
+- Décisions : ne flipper que les cibles vérifiées en réel ; ne pas deviner, j'ai
+  testé chaque image. L'adaptateur lui-même n'a pas changé (générique).
+- À faire / à signaler : `web_dvna` nécessite un conteneur MySQL lié (tâche à
+  part). Restent hors périmètre labo : format `agent.jsonl` à valider avec
+  Thomas, migration auditd (contrat), `make lab-test` (Makefile partagé).
+
+## 2026-10-17 : plus de télémétrie poste + format agent.jsonl validé
+
+- Demande (Eloi) : le format agent.jsonl est validé (domaine A), rajouter plus
+  de données de télémétrie.
+- Fait :
+  - Format `agent.jsonl` marqué validé par le domaine A (doc : `lib/host_telemetry.py`,
+    `bank/poste_default/README.md`, TODO). Aucun changement de champ.
+  - 5 nouveaux scénarios de post-exploitation (mêmes types `new_process` /
+    `outbound_conn`, format inchangé) : `network_discovery` (T1016),
+    `credential_access` (T1552.001), `privilege_escalation` (T1548.001),
+    `defense_evasion` (T1070.003, sur un bac à sable, jamais les vrais logs),
+    `lateral_movement` (T1021.004, outbound_conn). Scripts bénins, labo isolé.
+  - Ajoutés au manifeste du poste et aux chaînes `poste_killchain` / `full_breach`.
+  - TDD : tests d'abord (registre + payloads), rouges, puis implémentation.
+- Vérifié en réel : `./tests/integration_test.sh` 38/38 (33 avant), `agent.jsonl`
+  passe de ~24 à 50 lignes. `./tests/run_tests.sh` 159/159.
+- Fichiers : `lab/bank/poste_default/postex/{network_discovery,credential_access,
+  privilege_escalation,defense_evasion,lateral_movement}.sh`, `lab/lib/scenario.py`,
+  `lab/lib/chain.py`, `lab/bank/poste_default/machine.json`,
+  `lab/bank/poste_default/README.md`, `lab/lib/host_telemetry.py`,
+  `lab/lib/tests/test_scenario.py`, `lab/tests/test_scripts.py`, `lab/README.md`,
+  `lab/TODO.md`, `log_agent/eloi.md`.
+- Décisions : enrichir dans le format validé (pas de nouveau champ) ; defense_evasion
+  opère sur un dossier temporaire pour rester bénin.
+- À faire / à signaler : rien de neuf.
+
+## 2026-10-17 : page de contrôle, sélection par famille d'abord
+
+- Demande (Eloi) : simplifier le lancement d'attaque. Choisir d'abord un filtre
+  (famille : ssh/brute force…) avant de voir les cibles/attaques ; noms français,
+  meilleures descriptions, meilleur contraste.
+- Fait :
+  - Métadonnées d'affichage dans `lib/scenario.py` : `FAMILIES`, libellé français
+    et famille par technique, via `describe(name)`. L'id snake_case reste l'id de
+    détection ; seul l'affichage change. `list_scenarios` porte `label` et `family`.
+  - Page de contrôle : onglet Cibles passe par un « gate » (choisir une famille :
+    Reconnaissance, Force brute, Injection web, Post-exploitation, + raccourci
+    Chaînes), puis n'affiche que les cibles et attaques de cette famille. Attaques
+    nommées en français, id technique affiché en dessous. Bouton retour.
+  - Contraste relevé (tokens `--ink/--mut/--dim/--accent`) : tous les textes ≥ 6.8
+    de ratio WCAG (ink 17.5, mut 11.0, dim 7.5), l'ancien `--dim` était ~5.5.
+  - TDD : tests d'abord (describe → label/family, list_scenarios, page servie avec
+    le gate), rouges, puis implémentation.
+- Vérifié : `./tests/run_tests.sh` 159/159 ; serveur réel sert la page avec le gate,
+  les familles et les libellés. (Le navigateur intégré ne peut pas ouvrir un
+  localhost lancé par l'IA ; rendu à ouvrir côté Eloi sur http://127.0.0.1:8090.)
+- Fichiers : `lab/lib/scenario.py`, `lab/control/actions.py`,
+  `lab/control/static/index.html`, `lab/lib/tests/test_scenario.py`,
+  `lab/control/tests/test_actions.py`, `lab/control/tests/test_server.py`,
+  `lab/README.md`, `log_agent/eloi.md`.
+- Décisions : familles en données côté lib (testé pour couverture complète) plutôt
+  qu'en dur dans le JS ; id technique gardé visible pour la traçabilité détection.
+- À faire / à signaler : contraste vérifié par calcul, un coup d'œil visuel d'Eloi
+  reste utile.
+
+## 2026-10-17 : corrections page de contrôle (infobulles, carte chaîne, lancement non bloquant)
+
+- Demande (Eloi) : infobulle au survol des badges de vuln ; la carte de chaîne
+  (longue liste d'étapes) est moche ; lancer une chaîne affiche « serveur de
+  contrôle injoignable ».
+- Fait :
+  - Bug « injoignable » : une chaîne peut durer des minutes et la requête HTTP
+    restait ouverte toute la durée, le fetch du navigateur finissait par lâcher.
+    `LabActions` reçoit un `spawn` (synchrone par défaut, thread côté serveur) ;
+    `run_chain` logge « chaîne lancée », délègue l'exécution en arrière-plan et
+    répond tout de suite (`started: true`). Vérifié : POST /api/chain répond en
+    ~1 ms, le déroulé se suit dans les Logs.
+  - Carte de chaîne refaite : libellé français (`Chain.label` : Intrusion SSH,
+    Compromission web, Kill chain du poste, Intrusion complète) et chemin
+    compact `étape → étape` (labels français) au lieu d'un tas de pastilles.
+  - Badges de vuln : glossaire `TAG_INFO` (français) et attribut `title` sur
+    chaque tag → infobulle au survol, curseur d'aide.
+  - TDD : tests d'abord (run_chain délègue et répond vite ; chaîne a un label ;
+    page sert le gate déjà, + glossaire), rouges puis implémentation.
+- Vérifié : `./tests/run_tests.sh` 162/162 ; serveur réel répond vite, sert les
+  libellés de chaîne et le glossaire.
+- Fichiers : `lab/control/actions.py`, `lab/control/server.py`, `lab/lib/chain.py`,
+  `lab/control/static/index.html`, `lab/control/tests/test_actions.py`,
+  `lab/control/tests/test_server.py`, `lab/lib/tests/test_chain.py`,
+  `lab/README.md`, `log_agent/eloi.md`.
+- Décisions : seules les chaînes passent en arrière-plan (longues) ; les
+  scénarios simples restent synchrones (courts, l'UI affiche « terminée »).
+- À faire / à signaler : rien de neuf. Rendu visuel à regarder côté Eloi
+  (http://127.0.0.1:8090), le navigateur intégré ne peut pas ouvrir ce localhost.
+
+## 2026-10-17 : web_dvna observé (base MySQL compagnon)
+
+- Demande (Eloi) : faire le point suivant de la TODO (observer web_dvna).
+- Fait :
+  - Déploiement capable de lancer un service compagnon et de passer des
+    variables d'env à une image : `Machine` gagne `env` et `database`,
+    `machine_cli resolve` émet `MACHINE_ENV` / `MACHINE_DB_IMAGE` / `MACHINE_DB_ENV`,
+    `deploy.sh` démarre la base (alias `<service>-db`), attend qu'elle réponde
+    (mysqladmin ping), puis l'image (avec son env) et l'adaptateur.
+  - `web_dvna` : manifeste complété (`database` mysql:5.7 + `env` de connexion,
+    creds factices), `telemetry_ready: true`.
+  - TDD : tests d'abord (machine_bank env/database, machine_cli, deploy.sh via
+    shims), rouges puis implémentation.
+- Vérifié en réel : `./bin/deploy.sh web_dvna` démarre mysql + dvna + adaptateur,
+  DVNA répond (302), scans lancés, `access.log` = 282 lignes (combined, POST
+  /login atteint la vraie appli). `./tests/run_tests.sh` 166/166. Labo démonté.
+  Les 6 cibles web externes sont maintenant observées.
+- Fichiers : `lab/lib/machine_bank.py`, `lab/bin/machine_cli.py`, `lab/bin/deploy.sh`,
+  `lab/bank/web_dvna/machine.json`, `lab/lib/tests/test_machine_bank.py`,
+  `lab/lib/tests/test_machine_cli.py`, `lab/tests/test_scripts.py`,
+  `lab/bank/README.md`, `lab/TODO.md`, `log_agent/eloi.md`.
+- Décisions : mécanisme `database`/`env` générique dans le manifeste plutôt qu'un
+  cas spécial dvna en dur ; attente active de la base (mysqladmin ping) plutôt
+  qu'un sleep fixe.
+- À faire / à signaler : restent auditd (touche `contracts/lab.md`) et
+  `make lab-test` (Makefile partagé), hors périmètre d'une tâche labo simple.
+
+## 2026-10-17 : TODO du labo soldée (connexions courtes, auditd, make lab-test, api_enum, params UI)
+
+- Demande (Eloi, périmètre ouvert pour la session) : cocher toutes les cases de
+  la TODO du labo, sans s'arrêter.
+- Fait :
+  - Connexions courtes : l'agent capture aussi les sockets en fermeture/récemment
+    fermés (`FIN_WAIT`, `TIME_WAIT`, `CLOSE_WAIT`) dans `lib/poste_agent.py`, donc
+    beacon/téléchargements brefs ne sont plus manqués.
+  - auditd : évalué et écarté (audit noyau global à l'hôte, mode privilégié
+    requis → casse l'isolation). Décision notée dans `bank/poste_default/README.md`
+    et `contracts/lab.md` (format `agent.jsonl` stable).
+  - `make lab-test` : cible ajoutée au `Makefile` partagé, lance les tests
+    unitaires du labo dans un conteneur Python (monte la racine du dépôt pour les
+    tests qui lisent `start.sh` / `Makefile`). Documentée dans les README.
+  - `api_enum` : énumération d'endpoints d'API (mode `http_probe`, famille
+    Reconnaissance), ajoutée à Juice Shop et à la chaîne `web_breach`.
+  - Réglage depuis la page de contrôle : `list_scenarios` expose `param`/`default`,
+    `/api/scenario` accepte `params`, `run_scenario` les valide (attempts numérique,
+    ports `[0-9,-]`) et les passe en `ATTEMPTS`/`PORTS` ; champ de saisie par
+    attaque réglable dans l'UI.
+  - TDD partout (poste_agent, makefile statique, scénario/http_probe, actions,
+    router, page servie).
+- Vérifié : `make lab-test` 177/177, `./tests/integration_test.sh` 39/39 réel
+  (access.log 364 lignes, agent.jsonl 52). Smoke serveur : params exposés,
+  chaîne non bloquante, page avec champ de réglage.
+- Fichiers : `lab/lib/poste_agent.py`, `lab/lib/scenario.py`, `lab/lib/chain.py`,
+  `lab/attacker/attacks/http_probe.sh`, `lab/control/actions.py`,
+  `lab/control/router.py`, `lab/control/static/index.html`, `Makefile`,
+  `contracts/lab.md`, `lab/bank/poste_default/README.md`,
+  `lab/bank/web_juice_shop/machine.json`, les tests correspondants,
+  `README.md`, `lab/README.md`, `lab/TODO.md`, `log_agent/eloi.md`.
+- Décisions : garder l'agent par sondage (durci) plutôt qu'auditd ; valider
+  strictement les params passés en env ; `make lab-test` monte la racine du dépôt.
+- À faire / à signaler : TODO du labo vide. J'ai modifié des fichiers partagés
+  (`Makefile`, `contracts/lab.md`, `README.md`) et un contrat, sur autorisation
+  explicite d'Eloi (personne d'autre ne travaille sur le projet). À réannoncer à
+  Thomas et Farah.
+
+## 2026-10-17 : hook de commit non bloquant (donne la commande directement)
+
+- Demande (Eloi) : le hook de commit qui bloque avec « la proposition est à
+  jour » est pénible ; donner directement le commit.
+- Fait : `commit-propose.js` ne bloque plus la fin de réponse. S'il reste des
+  changements non commités, il affiche directement (via `systemMessage` non
+  bloquant) la commande prête `git add -A && git commit -m '...'`, message tiré
+  de `.claude/commits.md`. Sans message prêt : simple rappel, sans blocage.
+  Logique pure dans `commit-commun.js` (`messageCommit`, `decider`), échappement
+  shell des apostrophes des messages français.
+- TDD : tests du hook réécrits d'abord (plus de blocage, extraction du message,
+  `systemMessage` avec `git commit`), rouges, puis implémentation. 16/16 verts
+  (`node --test .claude/hooks/tests/*.test.js`). Smoke réel : le hook sort bien
+  la commande.
+- Fichiers : `.claude/hooks/commit-commun.js`, `.claude/hooks/commit-propose.js`,
+  `.claude/hooks/tests/commit.test.js`, `.claude/commits.md`, `log_agent/eloi.md`.
+- Décisions : garder `commits.md` comme source du message (je l'écris, le hook le
+  surface) ; non bloquant via `systemMessage` ; `settings.json` inchangé (même
+  enregistrement du hook).
+- À faire / à signaler : outillage `.claude/` partagé (versionné) : à réannoncer
+  à Thomas et Farah.
+
+## 2026-10-17 : hook de commit, format « Nom du commit : xxxx »
+
+- Demande (Eloi) : le hook doit juste dire « Nom du commit : xxxx », rien de plus.
+- Fait : `decider` renvoie `systemMessage = "Nom du commit : <message>"` quand un
+  message est prêt, sinon rien. Appliqué aux deux copies du hook (projet
+  `.claude/hooks/` et globale `~/.claude/hooks/`, découverte ce tour : c'est la
+  globale qui bloquait encore). Tests mis à jour d'abord (RED) puis code ; 7/7
+  de chaque côté, smoke réel OK.
+- Fichiers : `.claude/hooks/commit-commun.js`, `.claude/hooks/tests/commit.test.js`,
+  `.claude/commits.md`, (+ copies globales hors dépôt), `log_agent/eloi.md`.
+- À signaler : le hook est enregistré aux deux niveaux, donc le message peut
+  apparaître deux fois sur ce dépôt ; à dédupliquer si ça gêne.

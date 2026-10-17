@@ -238,6 +238,7 @@ qualité tournent dans un conteneur, identique pour tout le monde.
 
 ```
 make test     # compile le backend (ASan/UBSan) et lance tous les tests
+make lab-test # lance les tests unitaires du labo (hors ligne, en conteneur)
 make lint     # vérifie le formatage et lance clang-tidy
 make format   # formate le code C
 make shell    # ouvre un terminal dans le conteneur de développement

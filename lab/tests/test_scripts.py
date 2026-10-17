@@ -62,6 +62,18 @@ class TestDeploy(unittest.TestCase):
             self.assertIn("siem-purple-lab-logs:/var/log/lab", calls)
             self.assertIn("UPSTREAM_PORT=80", calls)
 
+    def test_web_image_with_a_database_starts_its_companion_db(self):
+        with ShimEnv() as sh:
+            r = sh.run("./bin/deploy.sh", "web_dvna")
+            self.assertEqual(r.returncode, 0, r.stderr)
+            calls = sh.calls()
+            # A MySQL companion is started on an internal db alias...
+            self.assertIn("mysql:5.7", calls)
+            self.assertIn("--network-alias cible-web-db", calls)
+            # ...and the app image gets the DB connection settings.
+            self.assertIn("MYSQL_HOST=cible-web-db", calls)
+            self.assertIn("appsecco/dvna", calls)
+
     def test_build_machine_goes_through_compose(self):
         with ShimEnv() as sh:
             r = sh.run("./bin/deploy.sh", "ssh_weak_password")
@@ -165,6 +177,37 @@ class TestPostexPayloads(unittest.TestCase):
             self.assertEqual(r.returncode, 0, r.stderr)
             self.assertIn("crontab", sh.calls())
 
+    def test_network_discovery_enumerates_the_network(self):
+        with ShimEnv() as sh:
+            r = sh.run(str(POSTEX / "network_discovery.sh"))
+            self.assertEqual(r.returncode, 0, r.stderr)
+            self.assertIn("[discovery]", r.stdout + r.stderr)
+
+    def test_credential_access_hunts_for_secrets(self):
+        with ShimEnv() as sh:
+            r = sh.run(str(POSTEX / "credential_access.sh"))
+            self.assertEqual(r.returncode, 0, r.stderr)
+            self.assertIn("[creds]", r.stdout + r.stderr)
+
+    def test_privilege_escalation_probes_paths_up(self):
+        with ShimEnv() as sh:
+            r = sh.run(str(POSTEX / "privilege_escalation.sh"))
+            self.assertEqual(r.returncode, 0, r.stderr)
+            self.assertIn("[privesc]", r.stdout + r.stderr)
+
+    def test_defense_evasion_tampers_with_traces(self):
+        with ShimEnv() as sh:
+            r = sh.run(str(POSTEX / "defense_evasion.sh"))
+            self.assertEqual(r.returncode, 0, r.stderr)
+            self.assertIn("[evasion]", r.stdout + r.stderr)
+
+    def test_lateral_movement_reaches_another_host(self):
+        with ShimEnv() as sh:
+            sh.run(str(POSTEX / "lateral_movement.sh"), "attaquant")
+            calls = sh.calls()
+            self.assertIn("ssh", calls)
+            self.assertIn("attaquant", calls)
+
 
 class TestScanPayloads(unittest.TestCase):
     def test_port_scan_passes_the_range(self):
@@ -218,6 +261,13 @@ class TestWebPayloads(unittest.TestCase):
             self.assertIn("vulnerabilities/sqli", calls)  # DVWA
             self.assertIn("rest/products/search", calls)  # Juice Shop
             self.assertIn("UNION", calls)
+
+    def test_http_probe_api_enum_probes_api_endpoints(self):
+        with ShimEnv() as sh:
+            sh.run(str(ATTACKS / "http_probe.sh"), "cible-web", "api_enum")
+            calls = sh.calls()
+            self.assertIn("/api", calls)
+            self.assertIn("swagger", calls)
 
     def test_dir_enum_runs_gobuster_against_the_target(self):
         with ShimEnv() as sh:

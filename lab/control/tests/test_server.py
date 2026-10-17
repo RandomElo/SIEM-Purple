@@ -71,6 +71,29 @@ class TestServerBoots(unittest.TestCase):
         self.assertEqual(status, 200)
         self.assertEqual(json.loads(body)[0]["name"], "ssh_bruteforce")
 
+    def test_control_page_exposes_attack_chains(self):
+        _status, body = self._get("/")
+        self.assertIn(b"/api/chains", body)
+        self.assertIn("Chaînes".encode("utf-8"), body)
+
+    def test_control_page_starts_with_a_family_gate(self):
+        _status, body = self._get("/")
+        # A gate step is shown first, before the targets/attacks grid.
+        self.assertIn(b'id="gate"', body)
+        self.assertIn("Par quoi commencer".encode("utf-8"), body)
+
+    def test_vulnerability_tags_have_an_explanation_glossary(self):
+        _status, body = self._get("/")
+        text = body.decode("utf-8")
+        self.assertIn("TAG_INFO", text)         # glossary used for the tooltips
+        self.assertIn("Injection SQL", text)    # e.g. the SQLi tag explanation
+
+    def test_attack_row_lets_you_tune_the_scenario_param(self):
+        _status, body = self._get("/")
+        text = body.decode("utf-8")
+        self.assertIn("s.param", text)   # the page reads a scenario's tunable param
+        self.assertIn('"params"', text)  # and sends it back on launch
+
 
 if __name__ == "__main__":
     unittest.main()

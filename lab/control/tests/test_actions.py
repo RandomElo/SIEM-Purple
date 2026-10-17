@@ -37,6 +37,13 @@ class TestLabActions(unittest.TestCase):
         self.assertIn("name", first)
         self.assertTrue(first["description"].strip())
 
+    def test_list_scenarios_carries_french_label_and_family(self):
+        actions = self._actions()
+        by_name = {s["name"]: s for s in actions.list_scenarios()}
+        bf = by_name["ssh_bruteforce"]
+        self.assertEqual(bf["family"], "Force brute")
+        self.assertTrue(bf["label"].strip())
+
     def test_deploy_runs_deploy_script_with_the_machine_name(self):
         runner = RecordingRunner()
         actions = LabActions(runner=runner)
@@ -67,6 +74,67 @@ class TestLabActions(unittest.TestCase):
         call = runner.calls[0]
         self.assertTrue(call[-2].endswith("run_scenario.py"))
         self.assertEqual(call[-1], "ssh_bruteforce")
+
+    def test_run_scenario_passes_tunable_params_as_env(self):
+        captured = {}
+
+        def runner(cmd, **kwargs):
+            captured["env"] = kwargs.get("env")
+
+        actions = LabActions(runner=runner)
+        actions.run_scenario("ssh_bruteforce", {"attempts": "50"})
+        self.assertEqual(captured["env"]["ATTEMPTS"], "50")
+
+    def test_run_scenario_rejects_a_bad_param_value(self):
+        actions = LabActions(runner=RecordingRunner())
+        with self.assertRaises(ValueError):
+            actions.run_scenario("port_scan", {"ports": "1-10; rm -rf /"})
+
+    def test_list_scenarios_exposes_its_tunable_param(self):
+        by_name = {s["name"]: s for s in self._actions().list_scenarios()}
+        self.assertEqual(by_name["ssh_bruteforce"]["param"], "attempts")
+        self.assertTrue(by_name["ssh_bruteforce"]["default"])
+
+    def test_list_chains_returns_names_descriptions_and_steps(self):
+        actions = self._actions()
+        chains = actions.list_chains()
+        self.assertTrue(chains)
+        names = [c["name"] for c in chains]
+        self.assertIn("full_breach", names)
+        full = next(c for c in chains if c["name"] == "full_breach")
+        self.assertTrue(full["description"].strip())
+        self.assertIn("ssh_bruteforce", full["steps"])
+
+    def test_run_chain_rejects_unknown_name_without_shelling_out(self):
+        runner = RecordingRunner()
+        actions = LabActions(runner=runner)
+        with self.assertRaises(ValueError):
+            actions.run_chain("rm -rf /")
+        self.assertEqual(runner.calls, [])
+
+    def test_run_known_chain_invokes_the_chain_entrypoint(self):
+        runner = RecordingRunner()
+        actions = LabActions(runner=runner)
+        actions.run_chain("full_breach")
+        self.assertEqual(len(runner.calls), 1)
+        call = runner.calls[0]
+        self.assertTrue(call[-2].endswith("run_chain.py"))
+        self.assertEqual(call[-1], "full_breach")
+
+    def test_run_chain_runs_in_background_and_returns_immediately(self):
+        # A chain can take minutes; the HTTP call must not block on it, or the
+        # browser gives up ("serveur injoignable"). The heavy work is handed to
+        # an injected spawn instead of running inline.
+        runner = RecordingRunner()
+        deferred = []
+        actions = LabActions(runner=runner, spawn=lambda fn: deferred.append(fn))
+        result = actions.run_chain("full_breach")
+        self.assertTrue(result.get("started"))
+        self.assertEqual(result["chain"], "full_breach")
+        self.assertEqual(len(deferred), 1)      # work was deferred...
+        self.assertEqual(runner.calls, [])      # ...not run inline
+        deferred[0]()                            # running it now does the launch
+        self.assertEqual(len(runner.calls), 1)
 
     def test_deploy_turns_a_missing_docker_into_a_clean_error(self):
         def runner(cmd, **kwargs):

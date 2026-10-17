@@ -10,7 +10,7 @@ test-only credentials. Nothing here is a real secret.
 from __future__ import annotations
 
 import json
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from pathlib import Path
 
 MANIFEST_FILENAME = "machine.json"
@@ -41,6 +41,11 @@ class Machine:
     telemetry_ready: bool = True
     # Short vulnerability labels shown as pills on the card (top-right).
     tags: tuple[str, ...] = ()
+    # Deployment extras for image-backed targets that need more than the image:
+    # ``env`` is passed to the image, ``database`` describes a companion DB
+    # container to start alongside it (e.g. DVNA needs MySQL). See deploy.sh.
+    env: dict = field(default_factory=dict)
+    database: dict | None = None
 
 
 def load_machine(manifest_path: Path) -> Machine:
@@ -87,6 +92,8 @@ def load_machine(manifest_path: Path) -> Machine:
         attacks=tuple(data.get("attacks", ())),
         telemetry_ready=bool(data.get("telemetry_ready", True)),
         tags=tuple(data.get("tags", ())),
+        env=dict(data.get("env", {})),
+        database=data.get("database") or None,
     )
 
 

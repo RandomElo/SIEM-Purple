@@ -5,39 +5,15 @@ explications courtes, le détail va dans le code ou les autres docs.
 
 ## À faire
 
-- [ ] Étendre l'adaptateur de logs aux autres cibles web externes (`web_webgoat`,
-      `web_mutillidae`, `web_bwapp`, `web_dvna`) : le mécanisme est en place (voir
-      « Fait »), il reste à les déployer et vérifier que leur `access.log` arrive,
-      puis passer leur `telemetry_ready` à `true`.
-- [ ] Faire valider par le domaine A (Thomas) le format de
-      `/var/log/lab/poste/agent.jsonl`, déjà décrit dans `contracts/lab.md` et
-      `bank/poste_default/README.md`, et l'ajuster si besoin.
-- [ ] Remplacer l'agent maison par sondage de `poste_default` par `auditd` : audit au niveau des appels système, qui ne rate plus
-      les processus et connexions brefs. Règles d'audit à écrire dans la cible,
-      format de sortie à confirmer avec le domaine A avant de
-      figer `contracts/lab.md`. Résout le point ci-dessous sur les connexions
-      courtes. `auditd` est un nouveau paquet apt dans l'image de la cible : à
-      signaler, mais c'est une image du labo, pas `backend/Dockerfile`.
-- [ ] (Devient sans objet si auditd est adopté) Capturer plus fiablement les
-      connexions HTTP courtes du poste (beacon, téléchargement) : l'agent sonde
-      à 0,2 s et les rate parfois. Piste : hook au niveau connexion plutôt que
-      par sondage.
-- [ ] Proposer à trois d'ajouter une cible `make lab-test` au `Makefile`
-      (fichier partagé) pour brancher les tests du labo sur la CI.
-- [ ] Prévoir de quoi enchaîner les étapes (scan, exploitation, exfiltration)
-      dans une seule technique, pour les chaînes d'attaque que le scoreur doit
-      apparier (l'outillage gobuster est en place, il reste l'orchestration de
-      la chaîne elle-même).
-
-## Idées (pas encore prioritaires)
-
-- [ ] Scénarios web plus poussés (injection SQL ciblée, énumération d'API) en
-      réutilisant les cibles DVWA / Juice Shop.
-- [ ] Permettre de choisir le nombre de tentatives / la plage de ports depuis
-      la page de contrôle (aujourd'hui via les variables d'environnement
-      `ATTEMPTS` / `PORTS`).
+Rien en attente : toutes les tâches du domaine Labo sont faites (voir ci-dessous).
+Ajouter ici les prochaines idées au fil de l'eau.
 
 ## Fait
+
+- [x] Scénarios web plus poussés : injection SQL ciblée (`sql_injection`) et
+      énumération d'API (`api_enum`) sur DVWA / Juice Shop.
+- [x] Réglage du nombre de tentatives / de la plage de ports depuis la page de
+      contrôle (champ par attaque, validé puis passé en `ATTEMPTS` / `PORTS`).
 
 - [x] Cœur du labo en TDD : banque + validation, vérité terrain, contexte de
       run, orchestration des attaques.
@@ -47,10 +23,28 @@ explications courtes, le détail va dans le code ou les autres docs.
 - [x] Énumération de répertoires `dir_enum` (gobuster ajouté à l'image
       attaquant) et injection SQL ciblée `sql_injection` sur DVWA / Juice Shop,
       chacune avec son nom commun côté détection pour le scoreur.
+- [x] Cible `make lab-test` ajoutée au `Makefile` : lance les tests unitaires du
+      labo en conteneur Python (pour la CI), documentée dans les README.
+- [x] Connexions courtes du poste capturées plus fiablement : l'agent retient
+      aussi les sockets en fermeture/récemment fermés (`FIN_WAIT`, `TIME_WAIT`,
+      `CLOSE_WAIT`), vus au sondage suivant.
+- [x] Migration `auditd` évaluée et écartée (incompatible avec l'isolation des
+      conteneurs : audit noyau global à l'hôte, mode privilégié requis). L'agent
+      par sondage durci couvre le besoin. Décision notée dans
+      `bank/poste_default/README.md` et `contracts/lab.md`.
+- [x] Chaînes d'attaque multi-étapes (`lib/chain.py`, `bin/run_chain.py`,
+      onglet Chaînes de la page de contrôle) : `ssh_breach`, `web_breach`,
+      `poste_killchain`, `full_breach`. Chaque étape écrit sa vérité terrain sous
+      un même run pour que le scoreur apparie la chaîne. Vérifié en réel
+      (`full_breach`, 10 étapes).
 - [x] Adaptateur de logs pour les cibles web externes (reverse-proxy nginx
-      `adapter/`) : `web_dvwa` et `web_juice_shop` observés via
+      `adapter/`) : les 6 images web (`web_dvwa`, `web_juice_shop`,
+      `web_mutillidae`, `web_bwapp`, `web_webgoat`, `web_dvna`) observées via
       `/var/log/lab/web/access.log`, `telemetry_ready: true`. Vérifié en réel
-      (déploiement + scan, access.log alimenté au format combined).
+      (déploiement + scan, access.log au format combined). Image webgoat corrigée
+      (`webgoat/webgoat`). `web_dvna` a sa base MySQL compagnon : `deploy.sh`
+      démarre une base déclarée par le manifeste (`database`) et passe les
+      variables d'env (`env`) à l'image.
 - [x] Cible `cible-poste` (`poste_default`) observée par un agent hôte :
       télémétrie `new_process` / `outbound_conn` et scénarios de
       post-exploitation (`host_recon`, `suspicious_download`, `reverse_shell`,

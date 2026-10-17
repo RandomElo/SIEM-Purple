@@ -29,13 +29,16 @@ def handle(method: str, path: str, body: bytes, actions) -> Response:
     if method == "GET" and path == "/api/scenarios":
         return _json(200, actions.list_scenarios())
 
+    if method == "GET" and path == "/api/chains":
+        return _json(200, actions.list_chains())
+
     if method == "GET" and path == "/api/status":
         return _json(200, actions.list_status())
 
     if method == "GET" and path == "/api/events":
         return _json(200, actions.list_events())
 
-    if method == "POST" and path in ("/api/deploy", "/api/scenario"):
+    if method == "POST" and path in ("/api/deploy", "/api/scenario", "/api/chain"):
         try:
             data = json.loads(body or b"{}")
         except json.JSONDecodeError:
@@ -46,7 +49,10 @@ def handle(method: str, path: str, body: bytes, actions) -> Response:
         try:
             if path == "/api/deploy":
                 return _json(200, actions.deploy(name))
-            return _json(200, actions.run_scenario(name))
+            if path == "/api/chain":
+                return _json(200, actions.run_chain(name))
+            params = data.get("params") if isinstance(data.get("params"), dict) else None
+            return _json(200, actions.run_scenario(name, params))
         except ValueError as error:
             # Expected operational problem (unknown name, Docker not ready, ...).
             return _json(400, {"error": str(error)})

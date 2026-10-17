@@ -1,14 +1,14 @@
 {
   "name": "web_webgoat",
   "service": "cible-web",
-  "image": "webgoat/webgoat-8.0",
+  "image": "webgoat/webgoat",
   "source": "OWASP WebGoat",
   "category": "web",
   "severity": "high",
   "summary": "Plateforme d'apprentissage OWASP : des lecons guidees, chacune exploitant une faille web reelle.",
   "description": "OWASP WebGoat, application Java d'entrainement couvrant injections, XXE, desserialisation, controle d'acces et authentification. Sert de cible pour rejouer des attaques web classiques.",
   "telemetry": ["/var/log/lab/web/access.log"],
-  "telemetry_ready": false,
+  "telemetry_ready": true,
   "tags": ["SQLi", "XXE", "Deserialization", "Access control"],
   "vulnerabilities": [
     { "name": "Injection SQL", "explains": "Plusieurs lecons concatenent l'entree utilisateur dans des requetes SQL." },

@@ -49,11 +49,20 @@ def main(argv=None) -> int:
     # Port the image serves on, for the log adapter to proxy to (see deploy.sh);
     # the first declared listening port, empty when the machine declares none.
     port = machine.listens[0].get("port", "") if machine.listens else ""
+    # Space-separated KEY=VALUE pairs, eval'd by deploy.sh into -e flags. Lab
+    # values are simple (no spaces/quotes), so no extra escaping is needed.
+    def kv(mapping: dict) -> str:
+        return " ".join(f"{k}={v}" for k, v in sorted((mapping or {}).items()))
+
+    database = machine.database or {}
     print(f"MACHINE_NAME={machine.name}")
     print(f"MACHINE_SERVICE={machine.service}")
     print(f"MACHINE_CONTEXT={context}")
     print(f"MACHINE_IMAGE={machine.image or ''}")
     print(f"MACHINE_PORT={port}")
+    print(f"MACHINE_ENV='{kv(machine.env)}'")
+    print(f"MACHINE_DB_IMAGE={database.get('image', '')}")
+    print(f"MACHINE_DB_ENV='{kv(database.get('env', {}))}'")
     return 0
 
 

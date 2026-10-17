@@ -32,6 +32,8 @@ Un dossier par machine (nom en `snake_case`), avec :
 | `misconfigurations` | Les faiblesses volontaires. |
 | `credentials` | Comptes de test (factices ou publics), chacun avec un `note`. |
 | `listens` | Ports ouverts (`port`, `proto`). |
+| `env` | Optionnel : variables d'environnement passées à l'image (ex. connexion à la base). |
+| `database` | Optionnel : service compagnon à démarrer (`image` + `env`), pour une image qui en dépend (ex. DVNA → MySQL). |
 
 Le manifeste est validé par `lib/machine_bank.py` : un `service` inconnu ou une
 `telemetry` vide fait échouer le chargement.
@@ -53,10 +55,10 @@ Le manifeste est validé par `lib/machine_bank.py` : un `service` inconnu ou une
 | `poste_default` | `cible-poste` | local | Poste observé par un agent : télémétrie processus et connexions sortantes. |
 
 Les noms d'images externes sont donnés tels quels ; vérifier le tag au premier
-`docker pull`. `web_dvwa` et `web_juice_shop` sont `telemetry_ready: true` :
-leurs logs arrivent au SIEM via l'adaptateur de logs (voir plus bas). Les autres
-images externes restent `telemetry_ready: false` tant qu'elles n'ont pas été
-vérifiées ainsi (voir `lab/TODO.md`).
+`docker pull`. Les six cibles web externes (`web_dvwa`, `web_juice_shop`,
+`web_mutillidae`, `web_bwapp`, `web_webgoat`, `web_dvna`) sont
+`telemetry_ready: true` : leurs logs arrivent au SIEM via l'adaptateur de logs
+(voir plus bas).
 
 `poste_default` est construit localement et observé par un agent hôte ; sa
 télémétrie (`new_process`, `outbound_conn`) et ses scénarios de
@@ -75,7 +77,13 @@ exactement ce qu'attend le SIEM (`contracts/lab.md`). C'est transparent pour
 l'attaquant et les scénarios, qui visent toujours `cible-web:80`.
 
 Une image web ainsi vérifiée (logs bien reçus) passe à `telemetry_ready: true`.
-C'est le cas de `web_dvwa` et `web_juice_shop`.
+C'est le cas des six cibles web externes.
+
+Certaines images ont besoin d'un service compagnon pour démarrer (DVNA a besoin
+de MySQL). Le manifeste le déclare : `database` (image et variables d'env du
+compagnon, démarré sur l'alias `<service>-db`) et `env` (variables passées à
+l'image, p. ex. `MYSQL_HOST`). `deploy.sh` lance le compagnon, attend qu'il
+réponde, puis l'image et l'adaptateur. Identifiants de base factices, labo only.
 
 ## Ajouter une machine
 

