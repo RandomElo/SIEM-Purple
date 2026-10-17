@@ -45,8 +45,8 @@ trois familles selon la télémétrie qu'elles produisent :
 
 - SSH et réseau (`ssh_bruteforce`, `ssh_user_enum`, `port_scan`…) → `auth.log`,
   capture réseau ;
-- web (`web_scan`, `sqli_login`, `xss_reflected`, `lfi`, `cmd_injection`,
-  `ssti`, `xxe`…) → `access.log` ;
+- web (`web_scan`, `dir_enum`, `sqli_login`, `sql_injection`, `xss_reflected`,
+  `lfi`, `cmd_injection`, `ssti`, `xxe`…) → `access.log` ;
 - post-exploitation sur le poste (`host_recon`, `suspicious_download`,
   `reverse_shell`, `c2_beacon`, `data_exfil`, `persistence_cron`) →
   `poste/agent.jsonl` (évènements `new_process` et `outbound_conn`).
@@ -56,9 +56,15 @@ la fenêtre de temps, machine où il s'exécute) est testée ; `bin/run_scenario
 n'y ajoute que l'I/O réelle (IP de l'acteur, lancement via `docker compose exec`).
 Les attaques classiques partent de l'attaquant ; les scénarios de
 post-exploitation s'exécutent sur le poste déjà compromis (`runs_on`), où un
-agent les observe. Les attaques web passent par une charge générique
-`attacker/attacks/http_probe.sh <mode>`, les scénarios post-ex par les scripts
-`bank/poste_default/postex/`. La vérité terrain part dans
+agent les observe. La plupart des attaques web passent par une charge générique
+`attacker/attacks/http_probe.sh <mode>` ; `dir_enum` fait exception et lance
+gobuster (`attacker/attacks/dir_enum.sh`). Les scénarios post-ex passent par les
+scripts `bank/poste_default/postex/`.
+
+Les scans et brute forces s'appuient sur de vraies listes (`attacker/wordlists/`,
+copiées dans l'image sous `/opt/wordlists/`) : `common.txt` pour l'énumération
+de chemins, `passwords.txt` pour deviner les mots de passe SSH. Le but est une
+télémétrie dense et réaliste, pas un geste symbolique. La vérité terrain part dans
 `runs/<date>/ground-truth.jsonl` (ignoré par git). Détail de la télémétrie du
 poste : [`bank/poste_default/README.md`](bank/poste_default/README.md).
 
@@ -133,5 +139,5 @@ validation de la banque, écriture conforme de la vérité terrain, contexte de
 run, orchestration des attaques (quelle commande, quelle vérité terrain, quelle
 fenêtre de temps) et garde-fous de l'API de contrôle. Ce qui reste hors tests
 est volontairement réduit à l'irréductible : l'appel réseau réel (sshpass,
-nmap) et la couche Docker (Dockerfiles, `docker-compose.yml`), qui se vérifient
-en lançant le labo.
+nmap, gobuster) et la couche Docker (Dockerfiles, `docker-compose.yml`), qui se
+vérifient en lançant le labo.

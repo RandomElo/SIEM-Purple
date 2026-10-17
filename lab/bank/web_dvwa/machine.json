@@ -8,14 +8,14 @@
   "summary": "Application web d'entrainement truffee de failles, niveau de securite reglable.",
   "description": "DVWA, cible d'entrainement classique : injections SQL, XSS, upload, inclusion de fichiers, CSRF. Mot de passe admin par defaut.",
   "telemetry": ["/var/log/lab/web/access.log"],
-  "telemetry_ready": false,
+  "telemetry_ready": true,
   "tags": ["SQLi", "XSS", "Upload", "CMDi"],
   "vulnerabilities": [
     { "name": "Injection SQL", "explains": "Les champs de login/recherche concatenent l'entree dans la requete, ce qui permet de la detourner." },
     { "name": "XSS reflechi et stocke", "explains": "Les entrees sont renvoyees sans echappement, du script injecte s'execute dans le navigateur." },
     { "name": "Upload non filtre", "explains": "Un webshell peut etre televerse puis execute." }
   ],
-  "attacks": ["web_scan", "sqli_login", "sqli_union", "xss_reflected", "cmd_injection", "file_upload_webshell", "default_login"],
+  "attacks": ["web_scan", "dir_enum", "sqli_login", "sqli_union", "sql_injection", "xss_reflected", "cmd_injection", "file_upload_webshell", "default_login"],
   "misconfigurations": [
     "mot de passe admin par defaut (admin/password)",
     "niveau de securite 'low' par defaut",

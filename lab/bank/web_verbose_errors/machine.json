@@ -14,7 +14,7 @@
     { "name": "Fuite d'information", "explains": "La version de nginx et des chemins internes apparaissent dans les reponses." },
     { "name": "Traversee de chemin", "explains": "Un alias mal borne permet de remonter l'arborescence avec ../." }
   ],
-  "attacks": ["web_scan", "backup_hunt", "path_traversal", "lfi"],
+  "attacks": ["web_scan", "dir_enum", "backup_hunt", "path_traversal", "lfi"],
   "misconfigurations": [
     "server_tokens on",
     "fichier .env et backup.zip servis en statique",

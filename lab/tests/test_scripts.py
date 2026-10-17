@@ -6,6 +6,20 @@ from tests.shimlib import LAB_DIR, ShimEnv
 
 ATTACKS = LAB_DIR / "attacker" / "attacks"
 POSTEX = LAB_DIR / "bank" / "poste_default" / "postex"
+SSH_TARGETS = ("ssh_weak_password", "ssh_root_login")
+
+
+class TestSshTargetConfig(unittest.TestCase):
+    """The SSH targets are described as unthrottled: a big brute force must fly,
+    not crawl. So failed auth returns at once (no PAM delay) and many
+    connections are accepted at a time (no MaxStartups bottleneck).
+    """
+
+    def test_targets_do_not_throttle_or_delay_failed_auth(self):
+        for name in SSH_TARGETS:
+            dockerfile = (LAB_DIR / "bank" / name / "Dockerfile").read_text(encoding="utf-8")
+            self.assertIn("MaxStartups", dockerfile, name)
+            self.assertIn("nodelay", dockerfile, name)
 
 
 class TestEnsureShared(unittest.TestCase):
@@ -34,6 +48,20 @@ class TestDeploy(unittest.TestCase):
             self.assertIn("vulnerables/web-dvwa", calls)
             self.assertIn("--network-alias cible-web", calls)
 
+    def test_web_image_machine_is_fronted_by_the_log_adapter(self):
+        with ShimEnv() as sh:
+            r = sh.run("./bin/deploy.sh", "web_dvwa")
+            self.assertEqual(r.returncode, 0, r.stderr)
+            calls = sh.calls()
+            # The real image runs behind an internal upstream alias...
+            self.assertIn("vulnerables/web-dvwa", calls)
+            self.assertIn("--network-alias cible-web-upstream", calls)
+            # ...and the adapter answers as cible-web, writing combined logs to
+            # the shared volume, proxying to the image's own port (80 for DVWA).
+            self.assertIn("--network-alias cible-web", calls)
+            self.assertIn("siem-purple-lab-logs:/var/log/lab", calls)
+            self.assertIn("UPSTREAM_PORT=80", calls)
+
     def test_build_machine_goes_through_compose(self):
         with ShimEnv() as sh:
             r = sh.run("./bin/deploy.sh", "ssh_weak_password")
@@ -57,6 +85,40 @@ class TestSshPayloads(unittest.TestCase):
         with ShimEnv() as sh:
             sh.run(str(ATTACKS / "ssh_bruteforce.sh"), "cible-ssh", "22", "admin", "5")
             self.assertEqual(sh.calls().count("sshpass"), 5)
+
+    def test_bruteforce_sustains_a_large_burst(self):
+        # A real brute force is a big burst, not a token handful of tries.
+        with ShimEnv() as sh:
+            sh.run(str(ATTACKS / "ssh_bruteforce.sh"), "cible-ssh", "22", "admin", "120")
+            self.assertEqual(sh.calls().count("sshpass"), 120)
+
+    def test_bruteforce_runs_the_burst_in_parallel(self):
+        # A big burst must stay fast: attempts run concurrently (capped), so a
+        # slow sshpass finishes far quicker than the same count sequentially.
+        import stat as _stat
+        import time as _time
+
+        with ShimEnv() as sh:
+            slow = sh.bin / "sshpass"
+            slow.write_text(
+                '#!/usr/bin/env bash\nsleep 0.3\necho "sshpass $*" >> "$SHIM_LOG"\n',
+                encoding="utf-8",
+            )
+            slow.chmod(slow.stat().st_mode | _stat.S_IEXEC | _stat.S_IXGRP | _stat.S_IXOTH)
+            start = _time.monotonic()
+            sh.run(str(ATTACKS / "ssh_bruteforce.sh"), "cible-ssh", "22", "admin", "12")
+            elapsed = _time.monotonic() - start
+            self.assertEqual(sh.calls().count("sshpass"), 12)
+            self.assertLess(elapsed, 12 * 0.3 * 0.5, "la rafale n'est pas parallélisée")
+
+    def test_bruteforce_draws_from_a_real_password_wordlist(self):
+        # The guessed passwords come from a common-password list (p-flag to
+        # sshpass), so the attempts look like a genuine credential-stuffing run.
+        with ShimEnv() as sh:
+            sh.run(str(ATTACKS / "ssh_bruteforce.sh"), "cible-ssh", "22", "admin", "60")
+            calls = sh.calls()
+            self.assertIn("-p password", calls)
+            self.assertIn("-p 123456", calls)
 
     def test_user_enum_probes_several_usernames(self):
         with ShimEnv() as sh:
@@ -126,6 +188,12 @@ class TestWebPayloads(unittest.TestCase):
             self.assertIn("/.git/config", calls)
             self.assertIn("/robots.txt", calls)
 
+    def test_web_scan_probes_many_paths(self):
+        # A real scan hits a sizeable set of paths, not a token handful.
+        with ShimEnv() as sh:
+            sh.run(str(ATTACKS / "web_scan.sh"), "cible-web")
+            self.assertGreaterEqual(sh.calls().count("curl"), 30)
+
     def test_http_probe_sqli_login_sends_an_injection(self):
         with ShimEnv() as sh:
             sh.run(str(ATTACKS / "http_probe.sh"), "cible-web", "sqli_login")
@@ -142,6 +210,21 @@ class TestWebPayloads(unittest.TestCase):
         with ShimEnv() as sh:
             sh.run(str(ATTACKS / "http_probe.sh"), "cible-web", "cmd_injection")
             self.assertIn("ping", sh.calls())
+
+    def test_http_probe_sql_injection_hits_dvwa_and_juice_shop_endpoints(self):
+        with ShimEnv() as sh:
+            sh.run(str(ATTACKS / "http_probe.sh"), "cible-web", "sql_injection")
+            calls = sh.calls()
+            self.assertIn("vulnerabilities/sqli", calls)  # DVWA
+            self.assertIn("rest/products/search", calls)  # Juice Shop
+            self.assertIn("UNION", calls)
+
+    def test_dir_enum_runs_gobuster_against_the_target(self):
+        with ShimEnv() as sh:
+            sh.run(str(ATTACKS / "dir_enum.sh"), "cible-web")
+            calls = sh.calls()
+            self.assertIn("gobuster", calls)
+            self.assertIn("http://cible-web", calls)
 
     def test_http_probe_unknown_mode_fails(self):
         with ShimEnv() as sh:

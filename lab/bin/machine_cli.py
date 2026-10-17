@@ -46,10 +46,14 @@ def main(argv=None) -> int:
         return 2
 
     context = (args.bank / machine.name).resolve()
+    # Port the image serves on, for the log adapter to proxy to (see deploy.sh);
+    # the first declared listening port, empty when the machine declares none.
+    port = machine.listens[0].get("port", "") if machine.listens else ""
     print(f"MACHINE_NAME={machine.name}")
     print(f"MACHINE_SERVICE={machine.service}")
     print(f"MACHINE_CONTEXT={context}")
     print(f"MACHINE_IMAGE={machine.image or ''}")
+    print(f"MACHINE_PORT={port}")
     return 0
 
 

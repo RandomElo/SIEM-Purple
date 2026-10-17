@@ -730,3 +730,104 @@
 - Décisions : propositions des sections 6 et 2.7 validées telles quelles.
 - À faire / à signaler : `host_telemetry.py` (commentaire seul) édité après avoir
   lancé la suite du labo (115/115). Rien d'autre en attente.
+
+## 2026-10-17 : techniques dir_enum (gobuster) et sql_injection
+
+- Demande : reprendre la TODO du labo. Ajout de l'outillage gobuster et des
+  nouvelles techniques `dir_enum` et `sql_injection` (TODO #6 partiel, #7).
+- Fait :
+  - gobuster ajouté à l'image attaquant (paquet apt, image du labo, pas
+    `backend/Dockerfile`) ; petite wordlist labo `attacker/wordlists/common.txt`.
+  - Scénario `dir_enum` : script dédié `attacker/attacks/dir_enum.sh` (gobuster),
+    type attendu `web_scan`.
+  - Scénario `sql_injection` : nouveau mode de `http_probe.sh` visant les
+    endpoints réels de DVWA (`/vulnerabilities/sqli/`) et Juice Shop
+    (`/rest/products/search`), type `http_request`.
+  - Les deux techniques ajoutées aux manifestes concernés (`dir_enum` sur les
+    quatre cibles web, `sql_injection` sur DVWA et Juice Shop).
+  - TDD : tests du registre, des payloads et de l'image écrits d'abord (rouges),
+    puis implémentation. `./tests/run_tests.sh` 119/119 et
+    `./tests/integration_test.sh` 33/33 verts (gobuster et sql_injection lancés
+    pour de vrai contre les cibles).
+- Fichiers : `lab/lib/scenario.py`, `lab/attacker/attacks/dir_enum.sh`,
+  `lab/attacker/wordlists/common.txt`, `lab/attacker/attacks/http_probe.sh`,
+  `lab/attacker/Dockerfile`, `lab/bank/web_dvwa/machine.json`,
+  `lab/bank/web_juice_shop/machine.json`, `lab/bank/web_dir_listing/machine.json`,
+  `lab/bank/web_verbose_errors/machine.json`, `lab/lib/tests/test_scenario.py`,
+  `lab/tests/test_scripts.py`, `lab/tests/test_attacker_image.py`,
+  `lab/tests/shimlib.py`, `lab/README.md`, `lab/TODO.md`, `log_agent/eloi.md`.
+- Décisions : `dir_enum` a son propre script (gobuster n'est pas curl) plutôt
+  que de passer par `http_probe.sh` ; `sql_injection` reste un mode de
+  `http_probe.sh` (ce sont des requêtes curl). Nom de technique = nom commun
+  côté détection pour le scoreur.
+- À faire / à signaler : reste sur #6 l'orchestration d'une chaîne multi-étapes
+  (scan → exploitation → exfil). L'adaptateur de logs cibles externes (#1) est
+  la tâche suivante.
+
+## 2026-10-17 : adaptateur de logs pour les cibles web externes
+
+- Demande : brancher l'adaptateur de logs (TODO #1) pour que DVWA et Juice Shop
+  soient observés par le SIEM, puis passer leur `telemetry_ready` à `true`.
+- Fait :
+  - Nouvelle image `lab/adapter/` : reverse-proxy nginx qui répond en tant que
+    `cible-web`, relaie vers l'image réelle (alias interne `cible-web-upstream`,
+    port du manifeste) et écrit `/var/log/lab/web/access.log` au format
+    `combined` dans le volume partagé. `NGINX_ENVSUBST_FILTER=UPSTREAM_` pour ne
+    substituer que `UPSTREAM_HOST`/`UPSTREAM_PORT` et laisser les `$var` nginx.
+  - `deploy.sh` : les cibles web tirées d'une image passent désormais par
+    l'adaptateur (upstream + adaptateur) ; les autres images restent en direct.
+  - `machine_cli.py resolve` émet `MACHINE_PORT` (port amont, 1er `listens`).
+  - `web_dvwa` et `web_juice_shop` : `telemetry_ready: true`.
+  - TDD : tests d'abord (resolve → port, deploy → adaptateur, config de
+    l'adaptateur), rouges, puis implémentation. `./tests/run_tests.sh` 124/124.
+  - Vérifié en réel : déploiement de DVWA (302) et Juice Shop (200, port amont
+    3000) derrière l'adaptateur, scans lancés, `access.log` alimenté au format
+    combined (UA gobuster/curl visibles, endpoints Juice Shop réellement
+    touchés). Labo démonté ensuite.
+- Fichiers : `lab/adapter/Dockerfile`, `lab/adapter/default.conf.template`,
+  `lab/adapter/00-lab-logdir.sh`, `lab/bin/deploy.sh`, `lab/bin/machine_cli.py`,
+  `lab/bank/web_dvwa/machine.json`, `lab/bank/web_juice_shop/machine.json`,
+  `lab/tests/test_scripts.py`, `lab/tests/test_adapter_image.py`,
+  `lab/lib/tests/test_machine_cli.py`, `lab/bank/README.md`, `lab/TODO.md`,
+  `log_agent/eloi.md`.
+- Décisions : l'adaptateur conforme à `contracts/lab.md` sans le modifier (le
+  SIEM voit toujours access.log combined) ; côté lab seulement. Un reverse-proxy
+  nginx plutôt qu'un lecteur de logs du conteneur : format combined garanti quel
+  que soit l'upstream, et indépendant du format de log propre à chaque image.
+- À faire / à signaler : adaptateur générique ; les autres images web
+  (webgoat, mutillidae, bwapp, dvna) peuvent suivre une fois vérifiées (TODO).
+
+## 2026-10-17 : attaques réalistes (vrais scans et gros brute force)
+
+- Demande (Eloi) : de vrais schémas d'attaque complets, pas des gestes
+  symboliques. Exemples : un scan gobuster sur beaucoup de chemins, un gros
+  brute force.
+- Fait :
+  - Énumération gobuster sur une vraie wordlist `attacker/wordlists/common.txt`
+    (213 chemins, au lieu de 20).
+  - Brute force SSH `ssh_bruteforce.sh` : tire ses mots de passe de
+    `attacker/wordlists/passwords.txt` (50 mots de passe courants) en cyclant,
+    défaut porté à 120 essais (au lieu de 20), et lance les tentatives en
+    parallèle avec un plafond de concurrence (sinon une grosse rafale rampe).
+  - Scan web `web_scan.sh` élargi à ~70 chemins sensibles (au lieu de 10).
+  - Cibles SSH (`ssh_weak_password`, `ssh_root_login`) rendues vraiment « sans
+    limitation » : `MaxStartups` levé et délai d'échec PAM retiré (`nodelay`),
+    pour que le gros brute force soit rapide (sinon sshd sérialise ~2,9 s/essai).
+  - TDD : tests d'abord (taille des wordlists, grosse rafale, tirage depuis la
+    liste, parallélisme via sshpass lent bouchonné, config cible sans throttle),
+    rouges, puis implémentation.
+- Vérifié en réel : brute force 120 essais en ~22 s (contre ~5 min 51 avant les
+  deux optimisations), 117 lignes `Failed password` dans auth.log ;
+  `./tests/run_tests.sh` 132/132 et `./tests/integration_test.sh` 33/33 verts,
+  access.log passé de 100 à 347 lignes de télémétrie.
+- Fichiers : `lab/attacker/wordlists/common.txt`,
+  `lab/attacker/wordlists/passwords.txt`, `lab/attacker/attacks/ssh_bruteforce.sh`,
+  `lab/attacker/attacks/web_scan.sh`, `lab/lib/scenario.py`,
+  `lab/bank/ssh_weak_password/Dockerfile`, `lab/bank/ssh_root_login/Dockerfile`,
+  `lab/tests/test_scripts.py`, `lab/tests/test_attacker_image.py`,
+  `lab/lib/tests/test_scenario.py`, `lab/README.md`, `log_agent/eloi.md`.
+- Décisions : parallélisme côté attaquant ET cible non throttlée, car l'un sans
+  l'autre ne suffit pas (c'est la cible qui sérialisait). Défaut 120, surchargé
+  par `ATTEMPTS` (le test d'intégration utilise 3 pour rester rapide).
+- À faire / à signaler : rien en attente. Reste sur la TODO l'orchestration
+  d'une chaîne multi-étapes (scan → exploitation → exfil).

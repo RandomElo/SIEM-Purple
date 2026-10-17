@@ -18,6 +18,7 @@ PACKAGE_COMMANDS = {
     "openssh-client": "ssh",
     "nmap": "nmap",
     "curl": "curl",
+    "gobuster": "gobuster",
 }
 # Packages that are support libraries or runtimes, not a command a payload calls
 # directly. python3 runs the C2 sink that post-exploitation payloads connect to.
@@ -74,6 +75,32 @@ class TestAttackerImage(unittest.TestCase):
                 self.assertIn(
                     package, installed, f"{command} utilisé mais {package} non installé"
                 )
+
+
+WORDLISTS = LAB_DIR / "attacker" / "wordlists"
+
+
+def _entries(name: str) -> list[str]:
+    text = (WORDLISTS / name).read_text(encoding="utf-8")
+    return [line.strip() for line in text.splitlines() if line.strip()]
+
+
+class TestWordlists(unittest.TestCase):
+    """The scans and brute forces must be real: substantial wordlists, not a
+    handful of tokens. A dense burst is what makes the telemetry worth detecting.
+    """
+
+    def test_dir_enum_wordlist_is_a_real_content_discovery_list(self):
+        paths = _entries("common.txt")
+        self.assertGreaterEqual(len(paths), 150, "liste de chemins trop courte")
+        for expected in ("admin", "backup", "config.php", "api"):
+            self.assertIn(expected, paths)
+
+    def test_password_wordlist_is_a_real_brute_force_list(self):
+        passwords = _entries("passwords.txt")
+        self.assertGreaterEqual(len(passwords), 40, "liste de mots de passe trop courte")
+        for expected in ("password", "123456", "admin"):
+            self.assertIn(expected, passwords)
 
 
 if __name__ == "__main__":

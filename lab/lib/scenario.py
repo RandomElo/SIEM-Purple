@@ -89,8 +89,8 @@ _SCENARIOS = (
         expected_type="auth_fail",
         payload=("/opt/attacks/ssh_bruteforce.sh", "cible-ssh", "22", "admin"),
         param="attempts",
-        default="20",
-        description="Rafale de connexions SSH avec de mauvais mots de passe pour deviner le compte admin.",
+        default="120",
+        description="Rafale de connexions SSH avec des mots de passe courants pour deviner le compte admin.",
     ),
     Scenario(
         name="ssh_root_bruteforce",
@@ -100,7 +100,7 @@ _SCENARIOS = (
         expected_type="auth_fail",
         payload=("/opt/attacks/ssh_bruteforce.sh", "cible-ssh", "22", "root"),
         param="attempts",
-        default="20",
+        default="120",
         description="Brute force SSH visant directement le compte root.",
     ),
     Scenario(
@@ -144,8 +144,18 @@ _SCENARIOS = (
     ),
     _web_probe("git_dump", "T1213", "Tente de récupérer un dépôt .git exposé pour reconstituer le code source.", "web_scan"),
     _web_probe("backup_hunt", "T1595.003", "Cherche des sauvegardes et fichiers sensibles laissés accessibles.", "web_scan"),
+    Scenario(
+        name="dir_enum",
+        technique="dir_enum",
+        mitre="T1595.003",
+        target="cible-web:80",
+        expected_type="web_scan",
+        payload=("/opt/attacks/dir_enum.sh", "cible-web"),
+        description="Énumération de répertoires et de fichiers avec gobuster pour découvrir des chemins cachés.",
+    ),
     # --- Web: injection and input abuse ---
     _web_probe("sqli_login", "T1190", "Injection SQL sur le formulaire de connexion pour le contourner."),
+    _web_probe("sql_injection", "T1190", "Injection SQL ciblée sur les endpoints vulnérables de DVWA et Juice Shop."),
     _web_probe("sqli_union", "T1190", "Injection SQL de type UNION pour extraire des données de la base."),
     _web_probe("xss_reflected", "T1059.007", "Injecte un script dans un paramètre renvoyé tel quel (XSS réfléchi)."),
     _web_probe("xss_stored", "T1059.007", "Soumet un script qui sera stocké puis réaffiché (XSS stocké)."),

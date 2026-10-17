@@ -8,8 +8,12 @@ RUN apt-get update \
 
 RUN echo 'root:root1234' | chpasswd
 
+# No attempt throttling: MaxStartups raised and the PAM failure delay removed
+# (nodelay), so the box accepts a flood of attempts and rejects each at once.
 RUN sed -i 's/^#*PasswordAuthentication.*/PasswordAuthentication yes/' /etc/ssh/sshd_config \
- && sed -i 's/^#*PermitRootLogin.*/PermitRootLogin yes/' /etc/ssh/sshd_config
+ && sed -i 's/^#*PermitRootLogin.*/PermitRootLogin yes/' /etc/ssh/sshd_config \
+ && printf '\nMaxStartups 200:100:400\n' >> /etc/ssh/sshd_config \
+ && sed -i 's/\(pam_unix\.so.*\)/\1 nodelay/' /etc/pam.d/common-auth
 
 COPY entrypoint.sh /entrypoint.sh
 RUN chmod +x /entrypoint.sh

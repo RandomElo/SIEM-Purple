@@ -21,10 +21,26 @@ eval "$(python3 bin/machine_cli.py resolve "$name")"
 # Make sure the shared network/volume exist (created automatically if missing).
 ./bin/ensure_shared.sh
 
-if [ -n "${MACHINE_IMAGE:-}" ]; then
-  # Machine from an existing bank (DVWA, Juice Shop, ...): pull and run the
-  # image directly on the lab network, aliased to its service name so the
-  # attacker and scenarios reach it as usual.
+if [ -n "${MACHINE_IMAGE:-}" ] && [ "$MACHINE_SERVICE" = "cible-web" ]; then
+  # Web target from an existing bank (DVWA, Juice Shop, ...): the image logs in
+  # its own format and place, so the SIEM can't see it directly. Run it behind
+  # an nginx "log adapter" that answers as cible-web and writes a combined
+  # access.log to the shared volume (contracts/lab.md). The real image sits on
+  # an internal upstream alias the adapter proxies to.
+  docker rm -f "lab-${MACHINE_SERVICE}" "lab-${MACHINE_SERVICE}-upstream" >/dev/null 2>&1 || true
+  docker run -d --name "lab-${MACHINE_SERVICE}-upstream" \
+    --network siem-purple-lab --network-alias "${MACHINE_SERVICE}-upstream" \
+    "$MACHINE_IMAGE"
+  docker build -t siem-purple-lab-adapter ./adapter
+  docker run -d --name "lab-${MACHINE_SERVICE}" \
+    --network siem-purple-lab --network-alias "$MACHINE_SERVICE" \
+    -v siem-purple-lab-logs:/var/log/lab \
+    -e "UPSTREAM_HOST=${MACHINE_SERVICE}-upstream" \
+    -e "UPSTREAM_PORT=${MACHINE_PORT:-80}" \
+    siem-purple-lab-adapter
+elif [ -n "${MACHINE_IMAGE:-}" ]; then
+  # Non-web image: run it directly on the lab network, aliased to its service
+  # name so the attacker and scenarios reach it as usual.
   docker rm -f "lab-${MACHINE_SERVICE}" >/dev/null 2>&1 || true
   docker run -d --name "lab-${MACHINE_SERVICE}" \
     --network siem-purple-lab --network-alias "$MACHINE_SERVICE" \

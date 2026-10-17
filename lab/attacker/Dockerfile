@@ -5,10 +5,11 @@ FROM debian:12-slim
 
 RUN apt-get update \
  && apt-get install -y --no-install-recommends \
-      sshpass openssh-client nmap curl ca-certificates python3 \
+      sshpass openssh-client nmap curl ca-certificates python3 gobuster \
  && rm -rf /var/lib/apt/lists/*
 
 COPY attacks/ /opt/attacks/
+COPY wordlists/ /opt/wordlists/
 COPY sink.py /opt/sink.py
 RUN chmod +x /opt/attacks/*.sh
 

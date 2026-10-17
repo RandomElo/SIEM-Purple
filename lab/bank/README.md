@@ -53,17 +53,29 @@ Le manifeste est validé par `lib/machine_bank.py` : un `service` inconnu ou une
 | `poste_default` | `cible-poste` | local | Poste observé par un agent : télémétrie processus et connexions sortantes. |
 
 Les noms d'images externes sont donnés tels quels ; vérifier le tag au premier
-`docker pull`. Ces cibles sont `telemetry_ready: false` (voir `lab/TODO.md`).
+`docker pull`. `web_dvwa` et `web_juice_shop` sont `telemetry_ready: true` :
+leurs logs arrivent au SIEM via l'adaptateur de logs (voir plus bas). Les autres
+images externes restent `telemetry_ready: false` tant qu'elles n'ont pas été
+vérifiées ainsi (voir `lab/TODO.md`).
 
 `poste_default` est construit localement et observé par un agent hôte ; sa
 télémétrie (`new_process`, `outbound_conn`) et ses scénarios de
 post-exploitation sont décrits dans
 [`poste_default/README.md`](poste_default/README.md).
 
-Les machines tirées d'une image externe sont déployables et attaquables, mais
-leur télémétrie n'arrive pas encore au SIEM (`telemetry_ready: false`) : il
-reste à brancher un adaptateur de logs vers `/var/log/lab/`. C'est un travail à
-part, signalé comme tel.
+## Adaptateur de logs des cibles web externes
+
+Une image externe (DVWA, Juice Shop…) écrit ses logs dans son propre format et
+à sa place, que le SIEM ne lit pas. `deploy.sh` la place donc derrière un
+adaptateur : un reverse-proxy nginx (`adapter/`) qui répond en tant que
+`cible-web`, relaie vers l'image réelle (placée sur un alias interne
+`cible-web-upstream`, sur le port déclaré dans son manifeste) et écrit un
+`access.log` au format `combined` dans le volume partagé `/var/log/lab/web/`,
+exactement ce qu'attend le SIEM (`contracts/lab.md`). C'est transparent pour
+l'attaquant et les scénarios, qui visent toujours `cible-web:80`.
+
+Une image web ainsi vérifiée (logs bien reçus) passe à `telemetry_ready: true`.
+C'est le cas de `web_dvwa` et `web_juice_shop`.
 
 ## Ajouter une machine
 

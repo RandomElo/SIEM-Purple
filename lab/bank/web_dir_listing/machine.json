@@ -14,7 +14,7 @@
     { "name": "Depot .git expose", "explains": "Le dossier .git servi en statique permet de reconstituer le code source." },
     { "name": "Version exposee", "explains": "server_tokens on revele la version de nginx, utile pour cibler un exploit." }
   ],
-  "attacks": ["web_scan", "git_dump", "backup_hunt"],
+  "attacks": ["web_scan", "dir_enum", "git_dump", "backup_hunt"],
   "misconfigurations": [
     "autoindex on (listing de repertoires)",
     "server_tokens on (version exposee)",

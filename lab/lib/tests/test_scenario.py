@@ -93,6 +93,24 @@ class TestRegistry(unittest.TestCase):
             ["/opt/attacks/http_probe.sh", "cible-web", "sqli_login"],
         )
 
+    def test_dir_enum_runs_gobuster_against_the_web_box(self):
+        scenario = get_scenario("dir_enum")
+        self.assertEqual(scenario.target, "cible-web:80")
+        self.assertEqual(scenario.expected_type, "web_scan")
+        self.assertEqual(scenario.runs_on, "attaquant")
+        self.assertEqual(
+            scenario.build_command(), ["/opt/attacks/dir_enum.sh", "cible-web"]
+        )
+
+    def test_sql_injection_passes_its_mode_to_the_probe(self):
+        scenario = get_scenario("sql_injection")
+        self.assertEqual(scenario.mitre, "T1190")
+        self.assertEqual(scenario.expected_type, "http_request")
+        self.assertEqual(
+            scenario.build_command(),
+            ["/opt/attacks/http_probe.sh", "cible-web", "sql_injection"],
+        )
+
     def test_ssh_bruteforce_describes_the_expected_detection(self):
         scenario = get_scenario("ssh_bruteforce")
         self.assertEqual(scenario.technique, "ssh_bruteforce")
@@ -109,10 +127,17 @@ class TestRegistry(unittest.TestCase):
 class TestBuildCommand(unittest.TestCase):
     def test_ssh_bruteforce_builds_the_payload_call(self):
         scenario = get_scenario("ssh_bruteforce")
+        command = scenario.build_command()
         self.assertEqual(
-            scenario.build_command(),
-            ["/opt/attacks/ssh_bruteforce.sh", "cible-ssh", "22", "admin", "20"],
+            command[:4],
+            ["/opt/attacks/ssh_bruteforce.sh", "cible-ssh", "22", "admin"],
         )
+
+    def test_ssh_bruteforce_defaults_to_a_large_burst(self):
+        # The default run is a real brute force, not a token handful of tries.
+        for name in ("ssh_bruteforce", "ssh_root_bruteforce"):
+            attempts = int(get_scenario(name).build_command()[-1])
+            self.assertGreaterEqual(attempts, 100, name)
 
     def test_parameter_can_be_overridden(self):
         scenario = get_scenario("ssh_bruteforce")
@@ -143,9 +168,10 @@ class TestRunScenario(unittest.TestCase):
             )
 
             # The attack command was actually launched, once.
+            self.assertEqual(len(attacker.commands), 1)
             self.assertEqual(
-                attacker.commands,
-                [["/opt/attacks/ssh_bruteforce.sh", "cible-ssh", "22", "admin", "20"]],
+                attacker.commands[0][:4],
+                ["/opt/attacks/ssh_bruteforce.sh", "cible-ssh", "22", "admin"],
             )
 
             # Exactly one contract-conformant ground-truth line was written.

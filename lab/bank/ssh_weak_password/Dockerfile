@@ -11,9 +11,13 @@ RUN useradd -m -s /bin/bash admin \
  && echo 'admin:admin123' | chpasswd \
  && echo 'root:toor' | chpasswd
 
-# Misconfigurations: password + root login, no attempt throttling.
+# Misconfigurations: password + root login, no attempt throttling. MaxStartups
+# is raised and the PAM failure delay removed (nodelay), so the box accepts a
+# flood of login attempts and rejects each at once, with no rate limiting.
 RUN sed -i 's/^#*PasswordAuthentication.*/PasswordAuthentication yes/' /etc/ssh/sshd_config \
- && sed -i 's/^#*PermitRootLogin.*/PermitRootLogin yes/' /etc/ssh/sshd_config
+ && sed -i 's/^#*PermitRootLogin.*/PermitRootLogin yes/' /etc/ssh/sshd_config \
+ && printf '\nMaxStartups 200:100:400\n' >> /etc/ssh/sshd_config \
+ && sed -i 's/\(pam_unix\.so.*\)/\1 nodelay/' /etc/pam.d/common-auth
 
 COPY entrypoint.sh /entrypoint.sh
 RUN chmod +x /entrypoint.sh
