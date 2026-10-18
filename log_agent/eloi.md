@@ -1096,3 +1096,166 @@
 - À signaler : je ne peux pas lancer git moi-même (règle), c'est le hook qui lit
   l'état git. Après un commit, réécrire un message neuf dans `commits.md` pour le
   reste non commité.
+
+## 2026-10-18 : exposition, sérialisation JSON de l'API
+
+- Demande (Eloi) : commencer à mettre en place le domaine C (exposition).
+- Fait : module `api` créé avec `api_json.c` : `api_event_to_json`,
+  `api_alert_to_json`, `api_score_to_json` produisent le JSON de
+  `contracts/api.md` via cJSON (déjà dans l'image). `details` vide → `{}`,
+  invalide → erreur ; `chain_id` à 0 → `null` ; technique ratée →
+  `detection_ms: null`. Bornes `ALERT_EVENTS_MAX` / `SCORER_RESULTS_MAX`
+  vérifiées. TODO du domaine créé.
+- TDD : 9 tests Unity (`test_api_json.c`), chacun vu rouge puis vert ; `make
+  lint` propre. 0/30 échec sans ASan.
+- Fichiers : `backend/src/api/CMakeLists.txt`, `backend/src/api/api_json.h`,
+  `backend/src/api/api_json.c`, `backend/src/api/tests/test_api_json.c`,
+  `backend/src/api/TODO.md`, `log_agent/eloi.md`.
+- Décisions : fonctions qui rendent un `cJSON *` (le handler choisit
+  l'impression) ; logique hors mongoose pour être testable sans serveur.
+- À faire / à signaler : `detection_ms: null` à inscrire dans `contracts/api.md`
+  (accord des trois) ; crashs ASan aléatoires liés au noyau
+  (`vm.mmap_rnd_bits=32`), y compris sur `test_contracts` : correctif à décider
+  à trois ; mongoose à ajouter dans `third_party/` (partagé).
+
+## 2026-10-18 : exposition, handlers, câblage de l'app et dashboard
+
+- Demande (Eloi) : continuer jusqu'à finir la TODO de l'exposition ; mettre son
+  lien GitHub sur la ligne Labo du README.
+- Fait :
+  - README : lien GitHub d'Eloi sur la ligne Labo.
+  - api : message live (`api_live_alert_to_json`), handlers REST
+    (`api_handlers.c`, `since`/`limit` défaut 100 plafond 1000, erreurs
+    400/500, 503 tant que le score n'existe pas), faux stockage de test.
+  - app : `app_pipeline.c` (événement → stockage → détection ; alerte →
+    stockage → score du run le plus récent → message live, sous mutex) et
+    `app_config.c` (`SIEM_DB_DSN`, `SIEM_RUNS_DIR`, `SIEM_API_PORT`).
+  - frontend : projet Vite + React + TS + Tailwind + Recharts + Lucide +
+    Vitest ; pages timeline, alertes (live), score, chaînes ; interface
+    `SiemApi` (HTTP + WebSocket, ou factice avec `VITE_USE_MOCKS=true`).
+  - compose : profil `frontend` retiré (prévu par `frontend/CLAUDE.md`),
+    `VITE_USE_MOCKS` transmis ; commentaire de `make up` mis à jour.
+- TDD : chaque élément vu rouge puis vert. Backend 5 suites (`ctest --repeat
+  until-pass:5` à cause des crashs ASan d'environnement), `make lint` sans
+  warning ; front 47 tests Vitest, ESLint et `npm run build` OK ;
+  `lab/tests/test_compose_frontend.py` (181/181). Test réel : le service
+  `frontend` du compose sert le dashboard sur 5173.
+- Fichiers : `README.md`, `Makefile` (commentaire), `docker-compose.yml`,
+  `docs/conteneurs-docker.md`, `backend/src/api/*` (dont `CLAUDE.md`,
+  `TODO.md`, `tests/`), `backend/src/app/*` (dont `CLAUDE.md`, `tests/`),
+  `frontend/*` (projet complet, `README.md`, `CLAUDE.md`),
+  `lab/tests/test_compose_frontend.py`, `log_agent/eloi.md`.
+- Décisions : handlers et pipeline indépendants du serveur HTTP pour être
+  testés sans lui ; score recalculé sur le run le plus récent (`runs/<date>`
+  trié par nom) ; type `SiemEvent` côté front (évite le conflit avec `Event`
+  du DOM) ; heures affichées en UTC.
+- À faire / à signaler : serveur HTTP/WS bloqué, mongoose est sous GPL v2
+  seule, incompatible avec la GPL v3 du projet (décision à trois) ; `main.c`
+  attend les modules A et B ; préciser `detection_ms: null` et le 503 de
+  `/api/score` dans `contracts/api.md` ; proposer `make front-test` ;
+  fichiers partagés touchés (`README.md`, `Makefile`, `docker-compose.yml`) à
+  annoncer à Thomas et Farah.
+
+## 2026-10-18 : GPL v2, contrat detection_ms, make front-test
+
+- Demande (Eloi) : passer le projet en GPL v2 pour pouvoir utiliser mongoose,
+  définir `detection_ms`, ajouter une cible make pour les tests du front ;
+  autorisé à toucher les fichiers hors domaine.
+- Fait :
+  - `LICENSE` remplacé par le texte officiel de la GPL v2 (gnu.org), section
+    Licence du README mise à jour.
+  - `contracts/api.md` : `detection_ms` = délai entre le début de l'action et
+    la première alerte, `null` si non détectée (le scoreur écrit `-1`) ;
+    `mean_detection_ms` = moyenne des seules techniques détectées, `0` sinon ;
+    503 `score not computed yet` tant que le scoreur n'a pas tourné.
+  - `Makefile` : `make front-test` (Vitest) et `make front-lint` (ESLint, tsc,
+    build), dans `node:22-alpine` après `npm ci`.
+  - Hook TDD : `make front-test` / `make lab-test` comptent comme lancement de
+    test (motif `make <x>-test`).
+  - Docs : README, CONTRIBUTING, CLAUDE.md, guide Claude chat, frontend.
+- TDD : `lab/tests/test_makefile_front.py` rouge puis vert (184/184) ; test du
+  hook rouge puis vert (18/18) ; `make front-test` 47/47, `make front-lint` OK.
+- Fichiers : `LICENSE`, `README.md`, `CONTRIBUTING.md`, `CLAUDE.md`,
+  `docs/guide-claude-chat.md`, `contracts/api.md`, `Makefile`,
+  `.claude/hooks/tdd-commun.js`, `.claude/hooks/tests/tdd.test.js`,
+  `lab/tests/test_makefile_front.py`, `frontend/README.md`,
+  `frontend/CLAUDE.md`, `backend/src/api/CLAUDE.md`, `backend/src/api/TODO.md`,
+  `log_agent/eloi.md`.
+- Décisions : GPL v2 seule (pas « ou ultérieure »), comme mongoose ; mongoose
+  7.23 retenu (dernière version, 2026-08-12).
+- À faire / à signaler : la copie de mongoose dans `backend/third_party/` a été
+  refusée par le garde-fou de Claude Code (code téléchargé) : à faire par Eloi,
+  puis serveur `api_server.c`. Changement de licence et de contrat à annoncer à
+  Thomas et Farah (un changement de licence demande l'accord de tous les
+  auteurs du code déjà écrit).
+
+## 2026-10-18 : mongoose, serveur API et boucle principale
+
+- Demande (Eloi) : mongoose téléchargé par Eloi (vérification), puis suite de
+  la TODO.
+- Fait :
+  - Vérifié `backend/third_party/mongoose/` : version 7.23, licence GPL v2,
+    empreintes SHA-256 identiques au tag. Ajout de `third_party/README.md`
+    (provenance, empreintes, procédure de mise à jour) et
+    `third_party/CMakeLists.txt` (bibliothèque statique, `-w`), branché dans
+    `backend/CMakeLists.txt`.
+  - `api_server.c` : REST (`/api/events`, `/api/alerts`, `/api/score`), CORS,
+    préflight `OPTIONS` 204, 404/405 en JSON, WebSocket `/ws/live` ;
+    `api_server_broadcast()` thread-safe (file vidée au poll).
+  - `app_run.c` : stockage, pipeline, serveur et collecteurs, arrêt propre sur
+    drapeau ; messages live branchés sur le serveur.
+  - `docker-compose.yml` : API publiée sur `127.0.0.1:8080` (le contrat dit
+    qu'elle n'écoute que sur la machine locale).
+- TDD : `test_api_server.c` (vraies connexions TCP, handshake et trame
+  WebSocket) et `test_app_run.c` (app_run dans un thread, requête HTTP réelle)
+  rouges puis verts ; 7 suites backend, `make lint` sans warning ; test compose
+  rouge puis vert (185/185).
+- Fichiers : `backend/CMakeLists.txt`, `backend/third_party/README.md`,
+  `backend/third_party/CMakeLists.txt`, `backend/src/api/` (`api_server.*`,
+  `CMakeLists.txt`, `CLAUDE.md`, `TODO.md`, `tests/test_api_server.c`),
+  `backend/src/app/` (`app_run.*`, `CMakeLists.txt`, `CLAUDE.md`,
+  `tests/test_app_run.c`, `tests/fakes.*`), `docker-compose.yml`,
+  `docs/conteneurs-docker.md`, `lab/tests/test_compose_frontend.py`,
+  `log_agent/eloi.md`.
+- Décisions : serveur mono-thread et file de diffusion sous mutex (mongoose
+  n'est pas thread-safe) ; écoute sur `0.0.0.0` dans le conteneur, publication
+  sur la boucle locale de l'hôte.
+- À faire / à signaler : `main.c` attend les modules A et B ; changements
+  partagés (`third_party/`, `backend/CMakeLists.txt`, compose) à annoncer.
+
+## 2026-10-18 : crashs ASan, lignes rejetées, live robuste et captures
+
+- Demande (Eloi) : corriger les crashs ASan, ajouter un endpoint au contrat
+  pour les lignes non comprises, reconnexion WebSocket, rafraîchissement de la
+  timeline et vérification visuelle du dashboard.
+- Fait :
+  - ASan : `make test` lance `setarch -R ctest` ; le service `dev` passe en
+    `seccomp=unconfined` (sinon `personality()` est bloqué). Mesure : 11 crashs
+    sur 40 avant, 0 sur 60 après, 10 `make test` complets sans échec.
+  - Contrat : `GET /api/rejected` (`contracts/api.md`), nouvel en-tête
+    `siem/rejected.h` (`rejected_line_t`), `collector_start_all()` prend un
+    `collector_reject_cb`, `storage_add_rejected` / `storage_list_rejected`.
+    Test des contrats (signatures vérifiées par `_Generic`).
+  - Backend : `api_rejected_to_json`, `api_handle_rejected`, route du serveur
+    (table de routes), `app_on_rejected` ; correction : les sérialiseurs
+    remettent `*out` à `NULL` même quand l'entrée est `NULL`.
+  - Front : page `/rejected`, WebSocket unique partagé avec reconnexion (1 s
+    doublé jusqu'à 10 s) et indicateur d'état dans l'en-tête, timeline
+    interrogée toutes les 5 s, animations des graphiques coupées (elles se
+    rejouaient à chaque rafraîchissement).
+  - Captures des 5 pages en mode factice dans `~/demo-claude/SIEM-Purple/`.
+- TDD : chaque élément rouge puis vert ; backend 7 suites, `make lint` sans
+  warning ; front 61 tests, ESLint et build ; labo 187/187 ; hooks 18/18.
+  Animation des graphiques : non testable en jsdom (pas de taille), vérifiée
+  par capture.
+- Fichiers : `Makefile`, `docker-compose.yml`, `contracts/api.md`,
+  `backend/include/siem/{rejected,collector,storage}.h`,
+  `backend/tests/test_contracts.c`, `backend/src/api/*`, `backend/src/app/*`,
+  `frontend/src/*`, `lab/tests/test_asan_aslr.py`, `README.md`,
+  `docs/pile-technique.md`, `docs/conteneurs-docker.md`, `frontend/README.md`,
+  CLAUDE.md des modules collectors, parsers, storage, api, `log_agent/eloi.md`.
+- Décisions : heure de réception pour les lignes rejetées (pas d'horodatage
+  fiable) ; une seule connexion WebSocket pour tout le dashboard.
+- À faire / à signaler : changement de contrat (`collector.h`, `storage.h`,
+  `rejected.h`, `api.md`) et de `docker-compose.yml` à annoncer à Thomas et
+  Farah ; `main.c` attend toujours leurs modules.

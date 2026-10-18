@@ -16,6 +16,11 @@ services:
       - ./backend:/src/backend
     cap_add:
       - SYS_PTRACE # LeakSanitizer needs it inside a container
+    # `make test` runs under `setarch -R` (ASan crashes at random with the high
+    # ASLR entropy of recent kernels), which needs personality(), blocked by
+    # Docker's default seccomp profile. Dev toolchain container only.
+    security_opt:
+      - seccomp=unconfined
 
   siem:
     build:
@@ -25,7 +30,7 @@ services:
       - NET_RAW
       - NET_ADMIN
     ports:
-      - "8080:8080"
+      - "127.0.0.1:8080:8080" # no authentication (contracts/api.md): host only
     volumes:
       - siem-data:/var/lib/siem
       - lab-logs:/var/log/lab:ro
@@ -34,12 +39,11 @@ services:
       - default
       - lab
 
-  # Profile to remove once frontend/ is initialized with Vite (package.json).
+  # Dashboard (Vite dev server). VITE_USE_MOCKS=true runs it without the backend.
   frontend:
     build:
       context: ./frontend
       target: dev
-    profiles: ["frontend"]
     ports:
       - "5173:5173"
     volumes:
@@ -47,6 +51,7 @@ services:
       - /app/node_modules
     environment:
       VITE_API_URL: http://localhost:8080
+      VITE_USE_MOCKS: ${VITE_USE_MOCKS:-false}
 
 volumes:
   siem-data:

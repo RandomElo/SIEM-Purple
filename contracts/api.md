@@ -22,14 +22,40 @@ Toutes les réponses sont en JSON. Les timestamps sont en millisecondes epoch UT
 [{ "id": 7, "rule": "ssh_bruteforce", "timestamp_ms": 1760440012000, "severity": "high", "confidence": 0.9, "event_ids": [1, 2, 3], "chain_id": null }]
 ```
 
+## `GET /api/rejected?since=<ms>&limit=<n>`
+
+Lignes brutes qu'aucun parser n'a su normaliser. Elles ne sont pas des
+événements (aucune détection ne les voit), mais restent consultables pour que
+rien de la télémétrie ne disparaisse sans trace. Même pagination que
+`/api/events`.
+
+```json
+[{ "id": 4, "timestamp_ms": 1760440003000, "source": "auth", "raw": "sshd[812]: something unexpected", "reason": "unknown auth.log line" }]
+```
+
+- `timestamp_ms` : heure de réception par le collecteur (une ligne non comprise
+  n'a pas d'horodatage fiable).
+- `source` : la source qui a lu la ligne, mêmes valeurs que pour les événements.
+- `reason` : explication courte donnée par le parser, en anglais.
+
 ## `GET /api/score`
 
 Le score est recalculé automatiquement à chaque nouvelle alerte ; cet endpoint
 renvoie le dernier résultat.
 
 ```json
-{ "true_positives": 4, "false_negatives": 2, "false_positives": 1, "mean_detection_ms": 8200, "by_technique": [{ "technique": "ssh_bruteforce", "detected": true, "detection_ms": 12000 }] }
+{ "true_positives": 4, "false_negatives": 2, "false_positives": 1, "mean_detection_ms": 8200, "by_technique": [{ "technique": "ssh_bruteforce", "detected": true, "detection_ms": 12000 }, { "technique": "dir_enum", "detected": false, "detection_ms": null }] }
 ```
+
+- `detection_ms` : délai en millisecondes entre le début de l'action (horodatage
+  de la vérité terrain) et la première alerte qui l'a détectée. Vaut `null`
+  quand la technique n'a pas été détectée (`detected: false`) ; le scoreur
+  l'écrit `-1` dans `scorer_result_t`, l'API le traduit en `null`.
+- `mean_detection_ms` : moyenne des `detection_ms` des seules techniques
+  détectées, `0` si aucune ne l'est.
+- Tant que le scoreur n'a jamais tourné (aucune alerte depuis le démarrage, ou
+  aucune vérité terrain dans `runs/`), l'endpoint répond `503` avec
+  `{"error": "score not computed yet"}`.
 
 ## `WS /ws/live`
 

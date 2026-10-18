@@ -56,5 +56,6 @@ Contrat complet : [`contracts/api.md`](../contracts/api.md).
 |---|---|
 | `GET /api/events` | Flux d'événements normalisés. |
 | `GET /api/alerts` | Alertes de détection. |
+| `GET /api/rejected` | Lignes brutes qu'aucun parser n'a comprises. |
 | `GET /api/score` | Matrice de confusion du scoreur. |
 | `WS /ws/live` | Alertes poussées en temps réel. |

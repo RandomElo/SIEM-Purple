@@ -193,7 +193,7 @@ Inscrivez votre nom dans la colonne « Responsable ». Les règles de travail
 | A. Ingestion | [Thomas](https://github.com/ThomasFdev) | Collecteurs et parsers | `backend/src/collectors/`, `backend/src/parsers/` |
 | B. Cœur | [Farah](https://github.com/Farahm06) | Stockage, détection, scoreur | `backend/src/storage/`, `backend/src/detection/`, `backend/src/scorer/` |
 | C. Exposition | [Eloi](https://github.com/RandomElo) | Programme principal (`main.c`), API REST/WebSocket, dashboard | `backend/src/app/`, `backend/src/api/`, `frontend/` |
-| Labo | Eloi | Cibles Docker et scénarios d'attaque simples, en attendant le harness | `lab/` |
+| Labo | [Eloi](https://github.com/RandomElo) | Cibles Docker et scénarios d'attaque simples, en attendant le harness | `lab/` |
 
 ### Contrats
 
@@ -206,9 +206,10 @@ l'accord des trois.
 |---|---|---|---|
 | `backend/include/siem/event.h` | Le schéma `event_t` commun | A (parsers) | B, C |
 | `backend/include/siem/alert.h` | Une alerte `alert_t` | B (detection) | B (storage, scorer), C (api) |
-| `backend/include/siem/collector.h` | Démarrer et arrêter les collecteurs, recevoir les événements | A (collectors) | C (app) |
+| `backend/include/siem/collector.h` | Démarrer et arrêter les collecteurs, recevoir les événements et les lignes rejetées | A (collectors) | C (app) |
+| `backend/include/siem/rejected.h` | Une ligne brute qu'aucun parser n'a comprise (`rejected_line_t`) | A (collectors) | B (storage), C (app, api) |
 | `backend/include/siem/detection.h` | Envoyer un événement au moteur, recevoir les alertes | B (detection) | C (app) |
-| `backend/include/siem/storage.h` | Enregistrer et relire événements et alertes | B (storage) | C (app, api) |
+| `backend/include/siem/storage.h` | Enregistrer et relire événements, alertes et lignes rejetées | B (storage) | C (app, api) |
 | `backend/include/siem/scorer.h` | Calculer la matrice de confusion | B (scorer) | C (api) |
 | `contracts/api.md` | Le JSON des endpoints REST et du WebSocket | C (api) | C (frontend) |
 | `contracts/ground-truth.md` | Le format de la vérité terrain | Labo | B (scorer) |
@@ -239,6 +240,8 @@ qualité tournent dans un conteneur, identique pour tout le monde.
 ```
 make test     # compile le backend (ASan/UBSan) et lance tous les tests
 make lab-test # lance les tests unitaires du labo (hors ligne, en conteneur)
+make front-test # lance les tests du dashboard (Vitest, en conteneur)
+make front-lint # ESLint et vérification TypeScript du dashboard
 make lint     # vérifie le formatage et lance clang-tidy
 make format   # formate le code C
 make shell    # ouvre un terminal dans le conteneur de développement
@@ -246,9 +249,11 @@ make up       # démarre le SIEM (make down pour l'arrêter)
 make help     # liste toutes les commandes
 ```
 
-Le dashboard démarre avec `docker compose --profile frontend up` une fois le
-projet Vite initialisé dans `frontend/`. Le labo se branche sur le SIEM par un
-réseau et un volume Docker décrits dans `contracts/lab.md`.
+`make up` démarre aussi le dashboard sur `http://localhost:5173`. Pour le faire
+tourner sans backend, sur des données factices : `VITE_USE_MOCKS=true` (détail et
+tests du front dans [`frontend/README.md`](frontend/README.md)). Le labo se
+branche sur le SIEM par un réseau et un volume Docker décrits dans
+`contracts/lab.md`.
 
 Le détail des conteneurs (SIEM, labo, réseau et volumes partagés) est dans
 [`docs/conteneurs-docker.md`](docs/conteneurs-docker.md).
@@ -276,5 +281,7 @@ est dans [`docs/pile-technique.md`](docs/pile-technique.md).
 
 ## Licence
 
-GPL v3. Chacun peut réutiliser et modifier le code, mais tout logiciel dérivé
-qui est distribué doit lui aussi être publié sous GPL, avec son code source.
+GPL v2 (version 2 seule, comme mongoose, la bibliothèque HTTP/WebSocket
+intégrée au backend, qui n'est pas compatible avec la GPL v3). Chacun peut
+réutiliser et modifier le code, mais tout logiciel dérivé qui est distribué doit
+lui aussi être publié sous GPL v2, avec son code source.

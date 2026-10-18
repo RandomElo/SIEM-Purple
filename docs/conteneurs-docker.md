@@ -9,9 +9,9 @@ fois par `make lab-shared`. Détail du branchement : [`contracts/lab.md`](../con
 
 | Service | Rôle | Démarré par |
 |---|---|---|
-| `dev` | Chaîne de build : compilateur, CMake, Unity, clang-format, clang-tidy, ASan/UBSan. Profil `tools`, ne tourne que le temps d'une commande. | `make build` / `test` / `lint` / `shell` |
-| `siem` | Le SIEM lui-même (détection). Expose l'API sur `8080`, capture le réseau (`NET_RAW`/`NET_ADMIN`), lit les logs des cibles en lecture seule et la vérité terrain des runs. | `make up`, `./start.sh` |
-| `frontend` | Serveur de dev Vite du dashboard sur `5173`. Profil `frontend`, à retirer une fois `frontend/` initialisé. | `docker compose --profile frontend up` |
+| `dev` | Chaîne de build : compilateur, CMake, Unity, clang-format, clang-tidy, ASan/UBSan. Profil `tools`, ne tourne que le temps d'une commande. En `seccomp=unconfined` pour que `make test` puisse lancer les tests sous `setarch -R` (sans ASLR : l'ASan de GCC 12 plante au hasard avec l'entropie ASLR des noyaux récents). | `make build` / `test` / `lint` / `shell` |
+| `siem` | Le SIEM lui-même (détection). Expose l'API sur `127.0.0.1:8080` (machine hôte seulement, l'API n'a pas d'authentification), capture le réseau (`NET_RAW`/`NET_ADMIN`), lit les logs des cibles en lecture seule et la vérité terrain des runs. | `make up`, `./start.sh` |
+| `frontend` | Serveur de dev Vite du dashboard sur `5173`. Avec `VITE_USE_MOCKS=true`, tourne sur des données factices sans le backend. | `make up` |
 
 Volumes et réseau :
 

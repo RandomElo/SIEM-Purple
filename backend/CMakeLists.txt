@@ -38,6 +38,7 @@ function(siem_add_test name)
   add_test(NAME ${name} COMMAND ${name})
 endfunction()
 
+add_subdirectory(third_party)
 add_subdirectory(src/collectors)
 add_subdirectory(src/parsers)
 add_subdirectory(src/storage)

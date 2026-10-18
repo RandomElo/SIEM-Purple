@@ -30,7 +30,8 @@ Projet à trois développeurs travaillant en parallèle, chacun avec son IA. Lir
   « sans tdd » dans son prompt.
 - Utiliser les fixtures de `contracts/fixtures/` plutôt que de dépendre du code
   d'un autre module (par exemple, la détection ne dépend pas des parsers).
-- Lancer `make test` et `make lint` avant de déclarer une tâche terminée. Toutes
+- Lancer `make test` et `make lint` avant de déclarer une tâche terminée
+  (`make front-test` et `make front-lint` pour le dashboard). Toutes
   les commandes passent par le `Makefile` (qui utilise Docker) : ne pas
   installer de paquets sur la machine ni appeler cmake directement.
 - Déclarer les tests d'un module avec `siem_add_test()` dans son

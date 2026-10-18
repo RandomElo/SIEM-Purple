@@ -61,6 +61,7 @@ fait alors le rebase tout seul.
    contenu actuel des fichiers concernés (Claude ne voit pas tes fichiers).
 3. Copier le test proposé, vérifier qu'il échoue (`make test`, qui tourne dans
    Docker), puis copier le code et vérifier qu'il passe. Lancer `make lint` à la fin.
+   Pour le dashboard : `make front-test` et `make front-lint`.
 4. Mettre à jour les docs que Claude signale comme obsolètes, et coller
    l'entrée qu'il propose en bas de `log_agent/<prenom>.md`.
 5. Relire les changements avant de commiter : `git diff`. Tout ce qui sort de

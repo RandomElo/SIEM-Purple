@@ -59,7 +59,8 @@ conflits sont rares ; ces habitudes suffisent à les éviter :
   `git config pull.rebase true`, pour qu'un simple `git pull` fasse le rebase.
 - Petits commits fréquents, un sujet par commit, en français, préfixés par le
   module : `parsers: ajoute le parsing des échecs de mot de passe d'auth.log`.
-- Lancer `make test` et `make lint` avant de pousser : on ne pousse pas de code
+- Lancer `make test` et `make lint` avant de pousser (et `make front-test`,
+  `make front-lint` si le dashboard a changé) : on ne pousse pas de code
   qui casse le build. Ces commandes tournent dans Docker, rien d'autre à installer.
 - Avec Claude Code, les hooks TDD du projet (`.claude/settings.json`) demandent
   `node` dans le PATH. Leurs tests : `node --test .claude/hooks/tests/*.test.js`.

@@ -11,6 +11,7 @@
 
 #include "siem/alert.h"
 #include "siem/event.h"
+#include "siem/rejected.h"
 
 typedef struct storage storage_t;
 
@@ -30,6 +31,11 @@ int storage_list_events(storage_t *storage, int64_t since_ms, size_t limit, even
                         size_t *out_count);
 int storage_list_alerts(storage_t *storage, int64_t since_ms, size_t limit, alert_t **out,
                         size_t *out_count);
+
+/* Raw lines no parser understood (siem/rejected.h), same rules as above. */
+int storage_add_rejected(storage_t *storage, const rejected_line_t *line, int64_t *out_id);
+int storage_list_rejected(storage_t *storage, int64_t since_ms, size_t limit, rejected_line_t **out,
+                          size_t *out_count);
 void storage_free_list(void *list);
 
 #endif /* SIEM_STORAGE_H */

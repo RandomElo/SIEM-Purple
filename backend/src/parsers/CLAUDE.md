@@ -7,7 +7,8 @@ Transforme une ligne brute en `event_t`. Fonctions pures, sans I/O.
 - Formats d'entrée : `auth.log` (syslog), `access.log` nginx (`combined`) et la
   télémétrie du poste `agent.jsonl` (JSON Lines, types `new_process` et
   `outbound_conn` ; champs dans `contracts/lab.md`).
-- Une ligne illisible renvoie une erreur ; elle est
-  comptée, et reste affichée telle quelle dans l'interface.
+- Une ligne illisible renvoie une erreur et une raison courte (en anglais) ; le
+  collecteur la transmet en `rejected_line_t` et elle reste affichée telle
+  quelle dans l'interface (`GET /api/rejected`).
 - TDD : un test par format, ligne brute connue en entrée, `event_t` attendu en
   sortie. Inclure les lignes malformées (le parser doit les rejeter sans crash).
