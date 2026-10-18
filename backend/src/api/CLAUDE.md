@@ -11,7 +11,7 @@ Serveur mongoose : endpoints REST et WebSocket décrits dans `contracts/api.md`.
   live), `api_handlers.c` répond aux requêtes sans dépendre du serveur HTTP
   (`api_response_t` : code + corps JSON). Le faux stockage des tests est
   `tests/fake_storage.c`.
-- Serveur HTTP/WebSocket : `api_server.c`, sur mongoose (`backend/third_party/`,
+- Serveur HTTP/WebSocket : `api_server.c`, sur mongoose (téléchargé par `backend/third_party/`,
   GPL v2, d'où la GPL v2 du projet). Un seul thread appelle `api_server_poll()` ;
   `api_server_broadcast()` est le seul appel sûr depuis un autre thread (file
   sous mutex vidée au poll). Testé par de vraies connexions TCP en local

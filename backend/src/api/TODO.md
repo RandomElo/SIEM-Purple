@@ -18,7 +18,8 @@ Tenu par Eloi. Couvre `backend/src/api/`, `backend/src/app/` et `frontend/`.
 - [x] `make front-test` et `make front-lint`.
 - [x] `detection_ms` (et le 503 de `/api/score`) définis dans `contracts/api.md`.
 - [x] Projet passé en GPL v2 (compatibilité avec mongoose).
-- [x] mongoose 7.23 dans `backend/third_party/`, serveur `api_server.c`
+- [x] mongoose 7.23 téléchargé au build et vérifié par SHA-256
+  (`backend/third_party/`), serveur `api_server.c`
   (REST, CORS, préflight, 404/405, WebSocket `/ws/live`).
 - [x] Boucle principale `app_run.c` ; API publiée sur `127.0.0.1:8080` seulement.
 - [x] Crashs ASan aléatoires corrigés : `make test` lance ctest sous

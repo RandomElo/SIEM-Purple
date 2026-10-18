@@ -1259,3 +1259,23 @@
 - À faire / à signaler : changement de contrat (`collector.h`, `storage.h`,
   `rejected.h`, `api.md`) et de `docker-compose.yml` à annoncer à Thomas et
   Farah ; `main.c` attend toujours leurs modules.
+
+## 2026-10-18 : mongoose téléchargé au build au lieu d'être copié
+
+- Demande (Eloi) : éviter les 38 000 lignes de mongoose copiées dans le dépôt.
+- Fait : `backend/third_party/CMakeLists.txt` télécharge `mongoose.c` et
+  `mongoose.h` du tag 7.23 dans `build/_deps/` avec `EXPECTED_HASH SHA256` ;
+  un fichier en cache dont l'empreinte a changé est retéléchargé. Copie
+  supprimée de `backend/third_party/mongoose/`.
+- TDD : `lab/tests/test_third_party_mongoose.py` rouge puis vert (190/190) ;
+  build depuis zéro (`make clean && make test`, 7 suites vertes, empreintes
+  vérifiées), cache altéré volontairement puis réparé au reconfigure ; lint et
+  image de production OK.
+- Fichiers : `backend/third_party/CMakeLists.txt`,
+  `backend/third_party/README.md`, `backend/third_party/mongoose/` (supprimé),
+  `lab/tests/test_third_party_mongoose.py`, `README.md`,
+  `backend/src/api/CLAUDE.md`, `backend/src/api/TODO.md`, `log_agent/eloi.md`.
+- Décisions : fichiers bruts du tag plutôt que l'archive GitHub, dont
+  l'empreinte peut changer quand GitHub la régénère.
+- À faire / à signaler : le premier build demande le réseau (déjà vrai pour
+  Unity).

@@ -225,10 +225,12 @@ trois : `backend/CMakeLists.txt`, `backend/Dockerfile`, `backend/.clang-format`,
 `Makefile`, `CLAUDE.md`, `CONTRIBUTING.md`, `README.md`, `.claude/settings.json`,
 `.claude/hooks/`, `.claude/skills/`.
 
-Le code tiers copié dans le dépôt (bibliothèque absente des paquets Debian, par
-exemple mongoose) vit dans `backend/third_party/`, exclu de clang-format et
-clang-tidy. C'est un emplacement partagé : on n'y touche qu'à trois, y compris
-pour les mises à jour de sécurité.
+Le code tiers absent des paquets Debian (par exemple mongoose) n'est pas copié
+dans le dépôt : `backend/third_party/CMakeLists.txt` le télécharge au premier
+build, à une version fixe vérifiée par empreinte SHA-256 (détail dans
+[`backend/third_party/README.md`](backend/third_party/README.md)). C'est un
+emplacement partagé : on n'y touche qu'à trois, y compris pour les mises à jour
+de sécurité.
 
 ---
 
