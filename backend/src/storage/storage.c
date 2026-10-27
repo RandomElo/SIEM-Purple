@@ -7,13 +7,15 @@
 #include "siem/storage.h"
 
 #include <sqlite3.h>
+#include <stdio.h>
 #include <stdlib.h>
 
 struct storage {
     sqlite3 *db;
 };
 
-/* Les champs de l'event, une colonne chacun. `id` est attribue tout seul. */
+/* Une table par type. `id` est attribue tout seul (AUTOINCREMENT).
+ * Les event_ids d'une alerte sont stockes en texte "11,22,33". */
 static const char *SCHEMA = "CREATE TABLE IF NOT EXISTS events ("
                             "  id           INTEGER PRIMARY KEY AUTOINCREMENT,"
                             "  timestamp_ms INTEGER NOT NULL,"
@@ -24,6 +26,22 @@ static const char *SCHEMA = "CREATE TABLE IF NOT EXISTS events ("
                             "  severity     INTEGER NOT NULL,"
                             "  raw          TEXT    NOT NULL,"
                             "  details_json TEXT    NOT NULL"
+                            ");"
+                            "CREATE TABLE IF NOT EXISTS alerts ("
+                            "  id           INTEGER PRIMARY KEY AUTOINCREMENT,"
+                            "  rule         TEXT    NOT NULL,"
+                            "  timestamp_ms INTEGER NOT NULL,"
+                            "  severity     INTEGER NOT NULL,"
+                            "  confidence   REAL    NOT NULL,"
+                            "  event_ids    TEXT    NOT NULL,"
+                            "  chain_id     INTEGER NOT NULL"
+                            ");"
+                            "CREATE TABLE IF NOT EXISTS rejected ("
+                            "  id           INTEGER PRIMARY KEY AUTOINCREMENT,"
+                            "  timestamp_ms INTEGER NOT NULL,"
+                            "  source       INTEGER NOT NULL,"
+                            "  raw          TEXT    NOT NULL,"
+                            "  reason       TEXT    NOT NULL"
                             ");";
 
 /* Copie une colonne texte SQLite vers un champ de taille fixe, en coupant
@@ -37,6 +55,36 @@ static void copy_text(char *dst, size_t dstsize, const unsigned char *src) {
     for (; i + 1 < dstsize && src[i] != '\0'; i++)
         dst[i] = (char)src[i];
     dst[i] = '\0';
+}
+
+/* Serialise les ids d'une alerte en "11,22,33" (ou "" si aucun). */
+static void encode_ids(char *dst, size_t dstsize, const int64_t *ids, size_t count) {
+    size_t pos = 0;
+    dst[0] = '\0';
+    for (size_t i = 0; i < count; i++) {
+        int n = snprintf(dst + pos, dstsize - pos, "%s%lld", i == 0 ? "" : ",", (long long)ids[i]);
+        if (n < 0 || (size_t)n >= dstsize - pos)
+            break; /* plus de place : on s'arrete proprement */
+        pos += (size_t)n;
+    }
+}
+
+/* Relit "11,22,33" vers ids[], au plus max. Retourne le nombre lu. */
+static size_t decode_ids(const char *src, int64_t *ids, size_t max) {
+    size_t count = 0;
+    if (src == NULL)
+        return 0;
+    while (*src != '\0' && count < max) {
+        char *end = NULL;
+        long long v = strtoll(src, &end, 10);
+        if (end == src)
+            break;
+        ids[count++] = (int64_t)v;
+        src = end;
+        if (*src == ',')
+            src++;
+    }
+    return count;
 }
 
 int storage_open(const char *dsn, storage_t **out) {
@@ -132,7 +180,7 @@ int storage_list_events(storage_t *storage, int64_t since_ms, size_t limit, even
 
     int rc;
     while ((rc = sqlite3_step(stmt)) == SQLITE_ROW) {
-        if (n == cap) { /* plein : on double la taille du tableau */
+        if (n == cap) {
             size_t ncap = cap * 2;
             event_t *tmp = realloc(buf, ncap * sizeof(event_t));
             if (tmp == NULL) {
@@ -168,48 +216,190 @@ int storage_list_events(storage_t *storage, int64_t since_ms, size_t limit, even
     return 0;
 }
 
-void storage_free_list(void *list) {
-    free(list);
-}
-
-/* --- Pas encore implemente (prochaine etape, meme logique que les events) --- */
-
 int storage_add_alert(storage_t *storage, const alert_t *alert, int64_t *out_id) {
-    (void)storage;
-    (void)alert;
-    if (out_id)
-        *out_id = 0;
-    return -1;
+    if (storage == NULL || alert == NULL)
+        return -1;
+
+    char ids[ALERT_EVENTS_MAX * 21 + 1];
+    encode_ids(ids, sizeof(ids), alert->event_ids, alert->event_count);
+
+    static const char *SQL =
+        "INSERT INTO alerts (rule, timestamp_ms, severity, confidence, event_ids, chain_id)"
+        " VALUES (?, ?, ?, ?, ?, ?);";
+
+    sqlite3_stmt *stmt = NULL;
+    if (sqlite3_prepare_v2(storage->db, SQL, -1, &stmt, NULL) != SQLITE_OK)
+        return -1;
+
+    sqlite3_bind_text(stmt, 1, alert->rule, -1, SQLITE_TRANSIENT);
+    sqlite3_bind_int64(stmt, 2, alert->timestamp_ms);
+    sqlite3_bind_int(stmt, 3, (int)alert->severity);
+    sqlite3_bind_double(stmt, 4, alert->confidence);
+    sqlite3_bind_text(stmt, 5, ids, -1, SQLITE_TRANSIENT);
+    sqlite3_bind_int64(stmt, 6, alert->chain_id);
+
+    int rc = sqlite3_step(stmt);
+    sqlite3_finalize(stmt);
+    if (rc != SQLITE_DONE)
+        return -1;
+
+    if (out_id != NULL)
+        *out_id = sqlite3_last_insert_rowid(storage->db);
+    return 0;
 }
 
 int storage_list_alerts(storage_t *storage, int64_t since_ms, size_t limit, alert_t **out,
                         size_t *out_count) {
-    (void)storage;
-    (void)since_ms;
-    (void)limit;
-    if (out)
-        *out = NULL;
-    if (out_count)
-        *out_count = 0;
-    return -1;
+    if (storage == NULL || out == NULL || out_count == NULL)
+        return -1;
+    *out = NULL;
+    *out_count = 0;
+
+    static const char *SQL =
+        "SELECT id, rule, timestamp_ms, severity, confidence, event_ids, chain_id"
+        " FROM alerts"
+        " WHERE timestamp_ms > ?"
+        " ORDER BY timestamp_ms ASC, id ASC"
+        " LIMIT ?;";
+
+    sqlite3_stmt *stmt = NULL;
+    if (sqlite3_prepare_v2(storage->db, SQL, -1, &stmt, NULL) != SQLITE_OK)
+        return -1;
+    sqlite3_bind_int64(stmt, 1, since_ms);
+    sqlite3_bind_int64(stmt, 2, (int64_t)limit);
+
+    size_t cap = 8;
+    size_t n = 0;
+    alert_t *buf = calloc(cap, sizeof(alert_t));
+    if (buf == NULL) {
+        sqlite3_finalize(stmt);
+        return -1;
+    }
+
+    int rc;
+    while ((rc = sqlite3_step(stmt)) == SQLITE_ROW) {
+        if (n == cap) {
+            size_t ncap = cap * 2;
+            alert_t *tmp = realloc(buf, ncap * sizeof(alert_t));
+            if (tmp == NULL) {
+                free(buf);
+                sqlite3_finalize(stmt);
+                return -1;
+            }
+            buf = tmp;
+            cap = ncap;
+        }
+
+        alert_t *a = &buf[n];
+        *a = (alert_t){0};
+        a->id = sqlite3_column_int64(stmt, 0);
+        copy_text(a->rule, sizeof(a->rule), sqlite3_column_text(stmt, 1));
+        a->timestamp_ms = sqlite3_column_int64(stmt, 2);
+        a->severity = (event_severity_t)sqlite3_column_int(stmt, 3);
+        a->confidence = sqlite3_column_double(stmt, 4);
+        a->event_count =
+            decode_ids((const char *)sqlite3_column_text(stmt, 5), a->event_ids, ALERT_EVENTS_MAX);
+        a->chain_id = sqlite3_column_int64(stmt, 6);
+        n++;
+    }
+    sqlite3_finalize(stmt);
+    if (rc != SQLITE_DONE) {
+        free(buf);
+        return -1;
+    }
+
+    *out = buf;
+    *out_count = n;
+    return 0;
 }
 
 int storage_add_rejected(storage_t *storage, const rejected_line_t *line, int64_t *out_id) {
-    (void)storage;
-    (void)line;
-    if (out_id)
-        *out_id = 0;
-    return -1;
+    if (storage == NULL || line == NULL)
+        return -1;
+
+    static const char *SQL =
+        "INSERT INTO rejected (timestamp_ms, source, raw, reason) VALUES (?, ?, ?, ?);";
+
+    sqlite3_stmt *stmt = NULL;
+    if (sqlite3_prepare_v2(storage->db, SQL, -1, &stmt, NULL) != SQLITE_OK)
+        return -1;
+
+    sqlite3_bind_int64(stmt, 1, line->timestamp_ms);
+    sqlite3_bind_int(stmt, 2, (int)line->source);
+    sqlite3_bind_text(stmt, 3, line->raw, -1, SQLITE_TRANSIENT);
+    sqlite3_bind_text(stmt, 4, line->reason, -1, SQLITE_TRANSIENT);
+
+    int rc = sqlite3_step(stmt);
+    sqlite3_finalize(stmt);
+    if (rc != SQLITE_DONE)
+        return -1;
+
+    if (out_id != NULL)
+        *out_id = sqlite3_last_insert_rowid(storage->db);
+    return 0;
 }
 
 int storage_list_rejected(storage_t *storage, int64_t since_ms, size_t limit, rejected_line_t **out,
                           size_t *out_count) {
-    (void)storage;
-    (void)since_ms;
-    (void)limit;
-    if (out)
-        *out = NULL;
-    if (out_count)
-        *out_count = 0;
-    return -1;
+    if (storage == NULL || out == NULL || out_count == NULL)
+        return -1;
+    *out = NULL;
+    *out_count = 0;
+
+    static const char *SQL = "SELECT id, timestamp_ms, source, raw, reason"
+                             " FROM rejected"
+                             " WHERE timestamp_ms > ?"
+                             " ORDER BY timestamp_ms ASC, id ASC"
+                             " LIMIT ?;";
+
+    sqlite3_stmt *stmt = NULL;
+    if (sqlite3_prepare_v2(storage->db, SQL, -1, &stmt, NULL) != SQLITE_OK)
+        return -1;
+    sqlite3_bind_int64(stmt, 1, since_ms);
+    sqlite3_bind_int64(stmt, 2, (int64_t)limit);
+
+    size_t cap = 8;
+    size_t n = 0;
+    rejected_line_t *buf = calloc(cap, sizeof(rejected_line_t));
+    if (buf == NULL) {
+        sqlite3_finalize(stmt);
+        return -1;
+    }
+
+    int rc;
+    while ((rc = sqlite3_step(stmt)) == SQLITE_ROW) {
+        if (n == cap) {
+            size_t ncap = cap * 2;
+            rejected_line_t *tmp = realloc(buf, ncap * sizeof(rejected_line_t));
+            if (tmp == NULL) {
+                free(buf);
+                sqlite3_finalize(stmt);
+                return -1;
+            }
+            buf = tmp;
+            cap = ncap;
+        }
+
+        rejected_line_t *r = &buf[n];
+        *r = (rejected_line_t){0};
+        r->id = sqlite3_column_int64(stmt, 0);
+        r->timestamp_ms = sqlite3_column_int64(stmt, 1);
+        r->source = (event_source_t)sqlite3_column_int(stmt, 2);
+        copy_text(r->raw, sizeof(r->raw), sqlite3_column_text(stmt, 3));
+        copy_text(r->reason, sizeof(r->reason), sqlite3_column_text(stmt, 4));
+        n++;
+    }
+    sqlite3_finalize(stmt);
+    if (rc != SQLITE_DONE) {
+        free(buf);
+        return -1;
+    }
+
+    *out = buf;
+    *out_count = n;
+    return 0;
+}
+
+void storage_free_list(void *list) {
+    free(list);
 }

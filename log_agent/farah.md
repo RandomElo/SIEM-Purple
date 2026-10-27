@@ -21,3 +21,17 @@
   le choix SQLite à trois (proposé à Eloi sur Discord) ; mettre à jour les
   textes qui disent encore PostgreSQL (README, `storage/CLAUDE.md`) — fichiers
   partagés, à corriger ensemble.
+
+## 2026-10-27 : storage — alertes et lignes rejetées
+
+- Demande : compléter le storage avec les alertes et les lignes rejetées.
+- Fait : `storage_add_alert`/`storage_list_alerts` et
+  `storage_add_rejected`/`storage_list_rejected` en SQLite, avec tests Unity
+  (aller-retour). TDD RED puis GREEN. 6/6 tests storage verts, 9/9 au total.
+- Fichiers : `backend/src/storage/storage.c`,
+  `backend/src/storage/tests/test_storage.c`.
+- Décisions : les `event_ids` d'une alerte sont sérialisés en texte
+  "11,22,33" dans une colonne TEXT (SQLite ne stocke pas de tableau), relus en
+  les redécoupant aux virgules. Toujours en requêtes préparées.
+- À faire / à signaler : storage complet (events + alertes + rejected). Restent
+  la détection et le scoreur (domaine B). Choix SQLite toujours à valider à trois.
