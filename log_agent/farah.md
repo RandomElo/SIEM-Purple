@@ -54,3 +54,21 @@
 - A faire / a signaler : regles suivantes (port scan, signatures, correlation)
   puis le scoreur. A valider avec Eloi : que le pipeline stocke les events AVANT
   de les passer a la detection, pour que `event->id` soit rempli dans les alertes.
+
+## 2026-10-27 : scorer — matrice de confusion
+
+- Demande : finir la partie coeur avec le scoreur.
+- Fait : `scorer_compute` lit la verite terrain (JSONL, via cJSON) et la
+  confronte aux alertes -> vrais positifs / faux negatifs / faux positifs +
+  temps de detection moyen. TDD RED -> GREEN, 4 tests (TP, FN, FP, hors
+  fenetre). 11/11 au total.
+- Fichiers : `backend/src/scorer/scorer.c`,
+  `backend/src/scorer/tests/test_scorer.c`,
+  `backend/src/scorer/CMakeLists.txt`.
+- Decisions : appariement alerte<->action sur la technique (alert.rule ==
+  technique) + fenetre [start_ms, end_ms + 5 s]. Pas d'appariement sur l'IP
+  (alert_t ne la contient pas). Une alerte ne matche qu'une action (tableau
+  used). mean_detection_ms = moyenne sur les vrais positifs.
+- A faire / a signaler : PARTIE COEUR COMPLETE (storage + detection + scoreur).
+  La regle d'appariement du scoreur etait "a trancher en phase 0" -> a valider
+  a trois. Autres regles de detection (port scan, correlation) possibles ensuite.

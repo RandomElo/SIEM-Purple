@@ -1,4 +1,8 @@
-# scorer module: targets and tests of this module only.
-# Example:
-#   add_library(siem_scorer scorer_example.c)
-#   siem_add_test(test_scorer_example tests/test_scorer_example.c LIBS siem_scorer)
+# Module scorer (domaine B. Coeur) : targets et tests de ce module.
+find_package(PkgConfig REQUIRED)
+pkg_check_modules(CJSON REQUIRED IMPORTED_TARGET libcjson)
+
+add_library(siem_scorer scorer.c)
+target_link_libraries(siem_scorer PUBLIC PkgConfig::CJSON)
+
+siem_add_test(test_scorer tests/test_scorer.c LIBS siem_scorer)
