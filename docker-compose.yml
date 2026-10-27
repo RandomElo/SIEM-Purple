@@ -26,6 +26,10 @@ services:
     build:
       context: ./backend
       target: runtime
+    environment:
+      SIEM_DB_DSN: /var/lib/siem/siem.db
+      SIEM_RUNS_DIR: /var/lib/siem/runs
+      SIEM_API_PORT: "8080"
     cap_add:
       - NET_RAW
       - NET_ADMIN

@@ -6,3 +6,4 @@ add_library(siem_scorer scorer.c)
 target_link_libraries(siem_scorer PUBLIC PkgConfig::CJSON)
 
 siem_add_test(test_scorer tests/test_scorer.c LIBS siem_scorer)
+

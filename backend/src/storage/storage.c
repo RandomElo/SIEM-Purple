@@ -9,13 +9,13 @@
 #include <sqlite3.h>
 #include <stdio.h>
 #include <stdlib.h>
-
 struct storage {
     sqlite3 *db;
 };
 
-/* Une table par type. `id` est attribue tout seul (AUTOINCREMENT).
- * Les event_ids d'une alerte sont stockes en texte "11,22,33". */
+
+/* Une table par type. `id` est attribue tout seul (AUTOINCREMENT). */
+ /* Les event_ids d'une alerte sont stockes en texte "11,22,33". */
 static const char *SCHEMA = "CREATE TABLE IF NOT EXISTS events ("
                             "  id           INTEGER PRIMARY KEY AUTOINCREMENT,"
                             "  timestamp_ms INTEGER NOT NULL,"
