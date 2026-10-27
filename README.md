@@ -57,7 +57,7 @@ demandera aucun changement côté SIEM.
 | **Collecteurs** | Ingestion des sources (auth, syslog, réseau, agent) | réseau, I/O, concurrence |
 | **Normalisation** | Parsing de chaque format vers un schéma d'événement commun | parsing, structures de données |
 | **Moteur de détection** | Règles par signature, seuils/fenêtres, corrélation multi-sources | algorithmique, temps réel |
-| **Stockage** | Événements et alertes (PostgreSQL) | bases de données |
+| **Stockage** | Événements et alertes (SQLite) | bases de données |
 | **Scoreur** | Confronte détections ↔ vérité terrain | métriques, évaluation |
 | **Tableau de bord** | Timeline, alertes, score par technique, chaînes d'attaque | interface |
 
@@ -273,7 +273,7 @@ de leur côté, en TDD, et une CI vérifie tout à chaque push.
 
 Plateforme : **Linux** (télémétrie via `/proc`, journald, `auth.log`).
 
-Backend en C11 (CMake, libpcap, `epoll`, PostgreSQL, cJSON, mongoose pour
+Backend en C11 (CMake, libpcap, `epoll`, SQLite, cJSON, mongoose pour
 l'API REST + WebSocket), frontend Vite + React + TypeScript + Tailwind +
 Recharts. Tests en Unity (C) et Vitest (front), qualité par clang-format,
 clang-tidy, ASan/UBSan et une CI GitHub Actions. Le détail de chaque brique

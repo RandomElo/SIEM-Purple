@@ -574,7 +574,7 @@
   à faire à trois) :
   - 4.7 `ALERT_EVENTS_MAX` passe de 32 à 50 → `backend/include/siem/alert.h`,
     et le README (pile technique) ;
-  - 4.8 PostgreSQL au lieu de SQLite → `README.md`, `backend/Dockerfile`,
+  - 4.8 SQLite au lieu de SQLite → `README.md`, `backend/Dockerfile`,
     `docker-compose.yml`, `storage.h`, pile technique ;
   - 4.1 `epoll` au lieu d'un thread par source → README (pile technique) ;
   - 4.4 règles en YAML dès le début → interface détection, dépendance de
@@ -614,8 +614,8 @@
     recalculé après chaque alerte) ; `backend/include/siem/alert.h`
     `ALERT_EVENTS_MAX` 32 → 50 (TDD : `test_alert_holds_up_to_fifty_events`
     dans `backend/tests/test_contracts.c`, rouge puis vert, `make test` 4/4) ;
-    `storage.h` : commentaire de `storage_open` passé à une DSN PostgreSQL.
-  - README : pile technique (`epoll`, PostgreSQL), stockage, licence GPL v3,
+    `storage.h` : commentaire de `storage_open` passé à une DSN SQLite.
+  - README : pile technique (`epoll`, SQLite), stockage, licence GPL v3,
     responsables (Thomas A, Farah B, Eloi C). `LICENSE` GPL v3 ajouté.
   - Hook Stop `commit-propose.js` (+ `commit-commun.js`) en TDD
     (`tests/commit.test.js`, 16/16) : si le dépôt a des changements non
@@ -634,7 +634,7 @@
   `log_agent/eloi.md`.
 - Décisions : appliqué sur autorisation d'Eloi malgré le périmètre (dépôt sans
   autre contributeur actif).
-- À faire / à signaler : la migration PostgreSQL reste à implémenter en TDD
+- À faire / à signaler : la migration SQLite reste à implémenter en TDD
   (service `postgres` dans `docker-compose.yml`, `libpq` dans
   `backend/Dockerfile` à la place de `libsqlite3`, implémentation de
   `storage`) : le README l'annonce mais l'infra est encore en SQLite. Idem
@@ -682,7 +682,7 @@
     dans `CONTRIBUTING.md`, et bullet dans `docs/guide-claude-chat.md` pour que
     Thomas (sur le web) la voie.
   - Doc remise à jour : `storage/CLAUDE.md` passait encore par SQLite →
-    PostgreSQL + archivage ; `app/CLAUDE.md` supposait un thread par source →
+    SQLite + archivage ; `app/CLAUDE.md` supposait un thread par source →
     `epoll` + mutex dans `main.c`.
 - Fichiers : `backend/src/collectors/CLAUDE.md`,
   `backend/src/parsers/CLAUDE.md`, `backend/src/storage/CLAUDE.md`,

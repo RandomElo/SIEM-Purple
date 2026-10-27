@@ -27,8 +27,7 @@ int main(void) {
         return 1;
     }
 
-    if (signal(SIGINT, handle_signal) == SIG_ERR ||
-        signal(SIGTERM, handle_signal) == SIG_ERR) {
+    if (signal(SIGINT, handle_signal) == SIG_ERR || signal(SIGTERM, handle_signal) == SIG_ERR) {
         fputs("siem-purple: cannot install signal handlers\n", stderr);
         return 1;
     }

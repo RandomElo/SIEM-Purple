@@ -11,7 +11,7 @@ détaille chaque brique, par moitié du projet.
 | **CMake** | Génère le build multi-modules à partir d'une description unique. |
 | **libpcap** | Capture de paquets réseau (derrière Wireshark/tcpdump) ; alimente les collecteurs. |
 | **`epoll`** | Ingestion temps réel : une seule boucle d'événements attend sur toutes les sources. |
-| **PostgreSQL** | Base SQL stockant événements et alertes ; archivage périodique vers des ZIP pour ne pas la laisser grossir. |
+| **SQLite** | Base SQL stockant événements et alertes ; archivage périodique vers des ZIP pour ne pas la laisser grossir. |
 | **cJSON** | Lecture/écriture de JSON en C ; sérialise événements et vérité terrain. |
 | **mongoose** | Serveur HTTP + WebSocket en un fichier ; expose l'API et pousse les alertes. |
 | **REST** | API par URL (`/api/events`) renvoyant du JSON ; le front demande, le back répond. |

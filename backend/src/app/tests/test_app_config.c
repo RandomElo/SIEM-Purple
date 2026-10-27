@@ -59,13 +59,13 @@ void test_app_config_from_env_uses_defaults(void) {
 }
 
 void test_app_config_from_env_reads_variables(void) {
-    setenv("SIEM_DB_DSN", "postgresql://siem@db/siem", 1);
+    setenv("SIEM_DB_DSN", "SQLite://siem@db/siem", 1);
     setenv("SIEM_RUNS_DIR", "/data/runs", 1);
     setenv("SIEM_API_PORT", "9090", 1);
     app_config_t config;
 
     TEST_ASSERT_EQUAL_INT(0, app_config_from_env(&config));
-    TEST_ASSERT_EQUAL_STRING("postgresql://siem@db/siem", config.dsn);
+    TEST_ASSERT_EQUAL_STRING("SQLite://siem@db/siem", config.dsn);
     TEST_ASSERT_EQUAL_STRING("/data/runs", config.runs_dir);
     TEST_ASSERT_EQUAL_INT(9090, config.api_port);
 }

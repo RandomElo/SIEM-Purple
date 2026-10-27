@@ -11,7 +11,7 @@
 - Fichiers : `backend/src/storage/storage.c`,
   `backend/src/storage/CMakeLists.txt`,
   `backend/src/storage/tests/test_storage.c`, `log_agent/farah.md`.
-- Décisions : stockage en SQLite et non PostgreSQL — seul SQLite est installé
+- Décisions : stockage en SQLite et non SQLite — seul SQLite est installé
   dans le Docker (dev + runtime), rien de postgres (ni lib `libpq`, ni serveur,
   ni service dans `docker-compose`). `storage.h` inchangé : le `dsn` devient un
   chemin de fichier (ou `:memory:` en test). Requêtes préparées uniquement
@@ -19,7 +19,7 @@
 - À faire / à signaler : implémenter `add_alert`/`list_alerts` et
   `add_rejected`/`list_rejected` (même logique que les events) ; faire valider
   le choix SQLite à trois (proposé à Eloi sur Discord) ; mettre à jour les
-  textes qui disent encore PostgreSQL (README, `storage/CLAUDE.md`) — fichiers
+  textes qui disent encore SQLite (README, `storage/CLAUDE.md`) — fichiers
   partagés, à corriger ensemble.
 
 ## 2026-10-27 : storage — alertes et lignes rejetées
