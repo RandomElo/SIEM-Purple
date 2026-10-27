@@ -35,3 +35,22 @@
   les redécoupant aux virgules. Toujours en requêtes préparées.
 - À faire / à signaler : storage complet (events + alertes + rejected). Restent
   la détection et le scoreur (domaine B). Choix SQLite toujours à valider à trois.
+
+## 2026-10-27 : detection — regle brute force SSH
+
+- Demande : demarrer le moteur de detection avec une premiere regle.
+- Fait : moteur (`detection_create`/`detection_destroy`/
+  `detection_process_event`) + regle brute force SSH en fenetre glissante
+  (5 echecs d'auth d'une meme IP en 30 s -> alerte `ssh_bruteforce` HIGH).
+  TDD RED -> GREEN, 4 tests (1 cas positif + 3 cas negatifs : sous le seuil,
+  echecs trop etales, 2 IP comptees a part). 10/10 au total.
+- Fichiers : `backend/src/detection/detection.c`,
+  `backend/src/detection/tests/test_detection.c`,
+  `backend/src/detection/CMakeLists.txt`.
+- Decisions : un etat par IP (horodatages des echecs, purges hors fenetre),
+  remis a zero apres une alerte pour ne pas re-alerter en boucle. Le temps vient
+  de `event->timestamp_ms`, jamais de l'horloge. Reglages (seuil 5, fenetre
+  30 s) en `#define`. Les `event_ids` de l'alerte sont les ids des echecs.
+- A faire / a signaler : regles suivantes (port scan, signatures, correlation)
+  puis le scoreur. A valider avec Eloi : que le pipeline stocke les events AVANT
+  de les passer a la detection, pour que `event->id` soit rempli dans les alertes.
