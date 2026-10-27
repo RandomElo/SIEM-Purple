@@ -15,7 +15,7 @@
 
 typedef struct storage storage_t;
 
-/* dsn is a SQLite connection string (A-DECIDER 4.8); tests use a
+/* dsn is a SQLite database path; tests use a
  * disposable database. Kept as `const char *` so the backing store can change
  * without touching callers. */
 int storage_open(const char *dsn, storage_t **out);
