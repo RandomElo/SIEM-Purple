@@ -72,3 +72,18 @@
 - A faire / a signaler : PARTIE COEUR COMPLETE (storage + detection + scoreur).
   La regle d'appariement du scoreur etait "a trancher en phase 0" -> a valider
   a trois. Autres regles de detection (port scan, correlation) possibles ensuite.
+
+## 2026-10-27 : docs — stockage SQLite acte (au lieu de PostgreSQL)
+
+- Demande : l'equipe a valide SQLite sur Discord (Pepito : "modifie bien les
+  docs"), remplacer les mentions PostgreSQL.
+- Fait : PostgreSQL -> SQLite dans le README, docs/pile-technique.md et
+  storage/CLAUDE.md ; commentaire de storage_open dans storage.h (contrat)
+  passe a un chemin SQLite, dans un commit a part (regle des contrats).
+- Fichiers : `README.md`, `docs/pile-technique.md`,
+  `backend/src/storage/CLAUDE.md`, `backend/include/siem/storage.h`,
+  `log_agent/farah.md`.
+- Decisions : SQLite acte a trois. Pas touche aux tests d'app d'Eloi (DSN
+  `postgresql://` encore presentes, son perimetre) ni aux journaux des autres.
+- A faire / a signaler : Eloi doit mettre a jour les DSN de test dans
+  `backend/src/app/tests/` (`postgresql://...` -> chemin SQLite).
