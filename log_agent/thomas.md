@@ -25,3 +25,20 @@ make lint : code de retour 0
 - Fichiers : `docker-compose.yml`, `backend/src/app/main.c`, `backend/src/app/CMakeLists.txt`, `backend/src/scorer/CMakeLists.txt`.
 - Décisions : La base utilisée est SQLite. Le parser et le collecteur ne dialoguent pas directement avec SQLite ; le pipeline applicatif appelle `storage_add_event()`. Les fichiers Docker Compose et le démarrage de l’application restent des surfaces partagées ou relevant du domaine C.
 - À faire / à signaler : Le scénario `host_recon` échoue avec le code 127 car `lab/bank/poste_default/postex/host_recon.sh` utilise Bash alors que `lab/bank/poste_default/Dockerfile` n’installe pas le paquet `bash`. Ajouter Bash à l’image du poste, reconstruire `cible-poste`, relancer le scénario, puis vérifier `agent.jsonl`, `/api/events` et la base SQLite.
+
+## 2026-10-28 : Validation du flux JSONL vers SQLite
+
+- Demande : Vérifier que les attaques du laboratoire sont détectées, parsées et enregistrées dans la base SQLite.
+- Fait : Correction de l’image Docker du poste avec l’installation de Bash et conversion des scripts du laboratoire au format Linux. Exécution réussie du scénario `host_recon`. Les événements `new_process` sont écrits dans `agent.jsonl`, lus par le SIEM, parsés en `event_t`, enregistrés dans SQLite puis retournés par `GET /api/events`.
+- Fichiers : `lab/bank/poste_default/Dockerfile`, scripts `lab/bank/poste_default/postex/`, configuration Docker et fichiers du pipeline déjà intégrés.
+- Décisions : La base utilisée est SQLite, stockée dans `/var/lib/siem/siem.db` via le volume Docker `siem-data`. La présence d’identifiants `id` dans la réponse de l’API confirme l’insertion des événements par `storage_add_event()`.
+- Vérifications : Le scénario `host_recon` s’exécute correctement. L’API retourne des événements avec `source: "agent"`, `type: "new_process"`, `raw` et `details`. Le fichier `agent.jsonl` est visible depuis le conteneur du poste et depuis le conteneur SIEM.
+- À faire / à signaler : Tester également les événements `outbound_conn` avec le scénario `reverse_shell`. Le dashboard est accessible sur `http://localhost:5173` lorsqu’il est démarré avec `docker compose up -d frontend` ou `make up`.
+
+## 2026-10-28 : Validation du stockage des événements agent
+
+- Demande : Confirmer que les événements produits par une attaque sont parsés puis enregistrés dans SQLite.
+- Fait : Le scénario `host_recon` s’exécute correctement. Les événements `new_process` sont écrits dans `agent.jsonl`, lus par le collecteur, parsés en `event_t`, enregistrés dans SQLite et retournés par `GET /api/events`.
+- Vérification : La réponse de l’API contient des identifiants générés par SQLite (`id`), `source: "agent"`, `type: "new_process"`, l’acteur `cible-poste`, la cible correspondant à `exe`, la ligne originale dans `raw` et les champs détaillés dans `details`.
+- Résultat : Le flux `attaque → agent.jsonl → parser → pipeline → SQLite → API` est fonctionnel.
+- À faire / à signaler : `GET /api/alerts` retourne encore `[]` et `GET /api/score` répond `score not computed yet`. Cela signifie qu’aucune règle de détection n’a encore produit d’alerte pour les événements testés ; ce point est indépendant du parser et du stockage.
