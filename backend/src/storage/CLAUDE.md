@@ -3,7 +3,7 @@
 Persiste événements et alertes dans SQLite.
 
 - Périmètre : `backend/src/storage/`, `detection/`, `scorer/` uniquement.
-- Implémente : `siem/storage.h` (`storage_open` prend une DSN SQLite).
+- Implémente : `siem/storage.h` (`storage_open` prend un chemin de base SQLite).
   Dépend de : `siem/event.h`, `siem/alert.h`, `siem/rejected.h` (lignes
   rejetées : `storage_add_rejected`, `storage_list_rejected`). Contrats en
   lecture seule.
