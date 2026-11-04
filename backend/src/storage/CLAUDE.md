@@ -10,5 +10,5 @@ Persiste événements et alertes dans SQLite.
 - Tests : base SQLite jetable, isolée (schéma ou base temporaire), jamais
   la base de production.
 - Requêtes préparées uniquement, jamais de SQL construit par concaténation.
-- Archivage : un export régulier vide la base vers des ZIP (un fichier par
+- Archivage : `storage_archive` exporte events et alertes anterieurs a une date vers un fichier JSON Lines, puis les supprime de la base (elle ne grossit pas sans fin).
   alerte) pour qu'elle ne grossisse pas sans fin.

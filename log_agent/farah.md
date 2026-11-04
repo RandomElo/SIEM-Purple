@@ -119,3 +119,20 @@
   correlation 2 min, en `#define`. Chaine consommee apres emission (pas de spam).
 - A faire / a signaler : le scoreur pourra scorer `attack_chain` plus haut
   qu'un event isole (deja prevu dans le README).
+
+## 2026-11-04 : storage — archivage (purge vers fichier)
+
+- Demande : finir le storage avec l'archivage mentionne dans storage/CLAUDE.md.
+- Fait : `storage_archive(storage, before_ms, dir_path, out_count)` exporte les
+  events et alertes anterieurs a before_ms vers un fichier JSON Lines
+  (`archive-<before>.jsonl`, via cJSON), puis les supprime de la base. TDD
+  RED -> GREEN, 2 tests (export + purge, puis cas "rien a archiver"). 12/12.
+- Fichiers : `backend/include/siem/storage.h` (CONTRAT, commit a part),
+  `backend/src/storage/storage.c`, `backend/src/storage/tests/test_storage.c`,
+  `backend/src/storage/CMakeLists.txt` (ajout cJSON), `backend/src/storage/CLAUDE.md`.
+- Decisions : format JSON Lines au lieu de "ZIP" (pas de lib zip installee, et le
+  but = empecher la base de grossir, atteint). Suppression via requetes
+  preparees. Si l'export echoue, rien n'est supprime ; si rien n'est assez
+  vieux, pas de fichier vide. CONTRAT storage.h modifie (ajout storage_archive).
+- A faire / a signaler : CHANGEMENT DE CONTRAT (storage.h) a annoncer aux deux
+  autres ; c'est `app` (Eloi) qui appellera `storage_archive` periodiquement.

@@ -6,6 +6,7 @@
  */
 #include "siem/storage.h"
 
+#include <cjson/cJSON.h>
 #include <sqlite3.h>
 #include <stdio.h>
 #include <stdlib.h>
@@ -401,4 +402,155 @@ int storage_list_rejected(storage_t *storage, int64_t since_ms, size_t limit, re
 
 void storage_free_list(void *list) {
     free(list);
+}
+
+/* Texte d'une colonne, jamais NULL (les colonnes sont NOT NULL, ceinture +
+ * bretelles). */
+static const char *col_text(sqlite3_stmt *stmt, int i) {
+    const unsigned char *t = sqlite3_column_text(stmt, i);
+    return t != NULL ? (const char *)t : "";
+}
+
+/* Ecrit dans f, en JSON Lines, les events anterieurs a before_ms. */
+static int export_events(storage_t *storage, int64_t before_ms, FILE *f, size_t *written) {
+    static const char *SQL = "SELECT id, timestamp_ms, source, type, actor, target, severity, raw, "
+                             "details_json FROM events WHERE timestamp_ms < ? "
+                             "ORDER BY timestamp_ms ASC, id ASC;";
+    sqlite3_stmt *stmt = NULL;
+    if (sqlite3_prepare_v2(storage->db, SQL, -1, &stmt, NULL) != SQLITE_OK)
+        return -1;
+    sqlite3_bind_int64(stmt, 1, before_ms);
+
+    int ok = 0;
+    while (sqlite3_step(stmt) == SQLITE_ROW) {
+        cJSON *o = cJSON_CreateObject();
+        if (o == NULL) {
+            ok = -1;
+            break;
+        }
+        cJSON_AddStringToObject(o, "kind", "event");
+        cJSON_AddNumberToObject(o, "id", (double)sqlite3_column_int64(stmt, 0));
+        cJSON_AddNumberToObject(o, "timestamp_ms", (double)sqlite3_column_int64(stmt, 1));
+        cJSON_AddNumberToObject(o, "source", sqlite3_column_int(stmt, 2));
+        cJSON_AddNumberToObject(o, "type", sqlite3_column_int(stmt, 3));
+        cJSON_AddStringToObject(o, "actor", col_text(stmt, 4));
+        cJSON_AddStringToObject(o, "target", col_text(stmt, 5));
+        cJSON_AddNumberToObject(o, "severity", sqlite3_column_int(stmt, 6));
+        cJSON_AddStringToObject(o, "raw", col_text(stmt, 7));
+        cJSON_AddStringToObject(o, "details", col_text(stmt, 8));
+
+        char *line = cJSON_PrintUnformatted(o);
+        cJSON_Delete(o);
+        if (line == NULL) {
+            ok = -1;
+            break;
+        }
+        fprintf(f, "%s\n", line);
+        cJSON_free(line);
+        (*written)++;
+    }
+    sqlite3_finalize(stmt);
+    return ok;
+}
+
+/* Ecrit dans f, en JSON Lines, les alertes anterieures a before_ms. */
+static int export_alerts(storage_t *storage, int64_t before_ms, FILE *f, size_t *written) {
+    static const char *SQL = "SELECT id, rule, timestamp_ms, severity, confidence, event_ids, "
+                             "chain_id FROM alerts WHERE timestamp_ms < ? "
+                             "ORDER BY timestamp_ms ASC, id ASC;";
+    sqlite3_stmt *stmt = NULL;
+    if (sqlite3_prepare_v2(storage->db, SQL, -1, &stmt, NULL) != SQLITE_OK)
+        return -1;
+    sqlite3_bind_int64(stmt, 1, before_ms);
+
+    int ok = 0;
+    while (sqlite3_step(stmt) == SQLITE_ROW) {
+        cJSON *o = cJSON_CreateObject();
+        if (o == NULL) {
+            ok = -1;
+            break;
+        }
+        cJSON_AddStringToObject(o, "kind", "alert");
+        cJSON_AddNumberToObject(o, "id", (double)sqlite3_column_int64(stmt, 0));
+        cJSON_AddStringToObject(o, "rule", col_text(stmt, 1));
+        cJSON_AddNumberToObject(o, "timestamp_ms", (double)sqlite3_column_int64(stmt, 2));
+        cJSON_AddNumberToObject(o, "severity", sqlite3_column_int(stmt, 3));
+        cJSON_AddNumberToObject(o, "confidence", sqlite3_column_double(stmt, 4));
+        cJSON_AddStringToObject(o, "event_ids", col_text(stmt, 5));
+        cJSON_AddNumberToObject(o, "chain_id", (double)sqlite3_column_int64(stmt, 6));
+
+        char *line = cJSON_PrintUnformatted(o);
+        cJSON_Delete(o);
+        if (line == NULL) {
+            ok = -1;
+            break;
+        }
+        fprintf(f, "%s\n", line);
+        cJSON_free(line);
+        (*written)++;
+    }
+    sqlite3_finalize(stmt);
+    return ok;
+}
+
+/* Supprime d'une table les lignes anterieures a before_ms (requete preparee). */
+static int purge_events(storage_t *storage, int64_t before_ms) {
+    sqlite3_stmt *stmt = NULL;
+    if (sqlite3_prepare_v2(storage->db, "DELETE FROM events WHERE timestamp_ms < ?;", -1, &stmt,
+                           NULL) != SQLITE_OK)
+        return -1;
+    sqlite3_bind_int64(stmt, 1, before_ms);
+    int rc = sqlite3_step(stmt);
+    sqlite3_finalize(stmt);
+    return rc == SQLITE_DONE ? 0 : -1;
+}
+
+static int purge_alerts(storage_t *storage, int64_t before_ms) {
+    sqlite3_stmt *stmt = NULL;
+    if (sqlite3_prepare_v2(storage->db, "DELETE FROM alerts WHERE timestamp_ms < ?;", -1, &stmt,
+                           NULL) != SQLITE_OK)
+        return -1;
+    sqlite3_bind_int64(stmt, 1, before_ms);
+    int rc = sqlite3_step(stmt);
+    sqlite3_finalize(stmt);
+    return rc == SQLITE_DONE ? 0 : -1;
+}
+
+int storage_archive(storage_t *storage, int64_t before_ms, const char *dir_path,
+                    size_t *out_count) {
+    if (out_count != NULL)
+        *out_count = 0;
+    if (storage == NULL || dir_path == NULL)
+        return -1;
+
+    char path[1024];
+    int pn = snprintf(path, sizeof(path), "%s/archive-%lld.jsonl", dir_path, (long long)before_ms);
+    if (pn < 0 || (size_t)pn >= sizeof(path))
+        return -1;
+
+    FILE *f = fopen(path, "w");
+    if (f == NULL)
+        return -1;
+
+    size_t total = 0;
+    int ok = export_events(storage, before_ms, f, &total);
+    if (ok == 0)
+        ok = export_alerts(storage, before_ms, f, &total);
+    fclose(f);
+
+    if (ok != 0) {
+        remove(path); /* export incomplet : on ne supprime rien de la base */
+        return -1;
+    }
+
+    /* la base ne grossit pas sans fin : on retire ce qui vient d'etre archive */
+    if (purge_events(storage, before_ms) != 0 || purge_alerts(storage, before_ms) != 0)
+        return -1;
+
+    if (total == 0)
+        remove(path); /* rien a archiver : pas de fichier vide */
+
+    if (out_count != NULL)
+        *out_count = total;
+    return 0;
 }

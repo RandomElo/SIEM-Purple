@@ -3,6 +3,7 @@
  */
 #include "unity.h"
 
+#include <stdio.h>
 #include <string.h>
 
 #include "siem/storage.h"
@@ -142,6 +143,77 @@ void test_stored_rejected_can_be_read_back(void) {
     storage_free_list(list);
 }
 
+/* ---------- Archivage ---------- */
+
+/* Un event a une date donnee (pour tester le tri par anciennete). */
+static event_t event_at(int64_t ts_ms) {
+    event_t e = sample_event();
+    e.timestamp_ms = ts_ms;
+    return e;
+}
+
+/* Archive ce qui est ancien, le retire de la base, le garde dans un fichier. */
+void test_archive_exports_and_purges(void) {
+    event_t e1 = event_at(1000);
+    event_t e2 = event_at(2000);
+    event_t recent = event_at(10000);
+    storage_add_event(st, &e1, NULL);
+    storage_add_event(st, &e2, NULL);
+    storage_add_event(st, &recent, NULL);
+
+    alert_t a = {0};
+    strcpy(a.rule, "ssh_bruteforce");
+    a.timestamp_ms = 1500;
+    a.severity = SEVERITY_HIGH;
+    a.confidence = 0.9;
+    a.event_count = 0;
+    storage_add_alert(st, &a, NULL);
+
+    size_t archived = 0;
+    TEST_ASSERT_EQUAL_INT(0, storage_archive(st, 5000, "/tmp", &archived));
+    TEST_ASSERT_EQUAL_INT(3, (int)archived); /* 2 events + 1 alerte */
+
+    /* la base ne garde que ce qui est recent */
+    event_t *ev = NULL;
+    size_t ev_count = 0;
+    storage_list_events(st, 0, 100, &ev, &ev_count);
+    TEST_ASSERT_EQUAL_INT(1, (int)ev_count);
+    TEST_ASSERT_EQUAL_INT64(10000, ev[0].timestamp_ms);
+    storage_free_list(ev);
+
+    alert_t *al = NULL;
+    size_t al_count = 0;
+    storage_list_alerts(st, 0, 100, &al, &al_count);
+    TEST_ASSERT_EQUAL_INT(0, (int)al_count);
+    storage_free_list(al);
+
+    /* le fichier d'archive existe et n'est pas vide */
+    FILE *f = fopen("/tmp/archive-5000.jsonl", "r");
+    TEST_ASSERT_NOT_NULL(f);
+    fseek(f, 0, SEEK_END);
+    TEST_ASSERT_TRUE(ftell(f) > 0);
+    fclose(f);
+    remove("/tmp/archive-5000.jsonl");
+}
+
+/* Rien d'ancien -> rien archive, rien supprime, pas de fichier. */
+void test_archive_nothing_to_do(void) {
+    event_t recent = event_at(10000);
+    storage_add_event(st, &recent, NULL);
+
+    size_t archived = 99;
+    TEST_ASSERT_EQUAL_INT(0, storage_archive(st, 5000, "/tmp", &archived));
+    TEST_ASSERT_EQUAL_INT(0, (int)archived);
+
+    event_t *ev = NULL;
+    size_t ev_count = 0;
+    storage_list_events(st, 0, 100, &ev, &ev_count);
+    TEST_ASSERT_EQUAL_INT(1, (int)ev_count);
+    storage_free_list(ev);
+
+    TEST_ASSERT_NULL(fopen("/tmp/archive-5000.jsonl", "r"));
+}
+
 int main(void) {
     UNITY_BEGIN();
     RUN_TEST(test_add_event_assigns_positive_id);
@@ -150,5 +222,7 @@ int main(void) {
     RUN_TEST(test_stored_alert_can_be_read_back);
     RUN_TEST(test_add_rejected_assigns_positive_id);
     RUN_TEST(test_stored_rejected_can_be_read_back);
+    RUN_TEST(test_archive_exports_and_purges);
+    RUN_TEST(test_archive_nothing_to_do);
     return UNITY_END();
 }
