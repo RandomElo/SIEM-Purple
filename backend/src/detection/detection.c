@@ -1,11 +1,11 @@
 /* Moteur de detection.
  *
- * Regle 1 : brute force SSH. On compte les echecs d'auth (EVENT_AUTH_FAIL)
- * par IP (event->actor) dans une fenetre glissante. Si une IP atteint le seuil
- * dans la fenetre, on leve une alerte, puis on repart a zero pour cette IP
- * (pour ne pas re-alerter a chaque echec suivant).
+ * Regle 1 : brute force SSH  -> N echecs d'auth d'une meme IP dans une fenetre.
+ * Regle 2 : port scan        -> N cibles (host:port) DISTINCTES sondees par une
+ *           meme IP dans une fenetre (balayage de ports).
  *
- * Le temps vient toujours de event->timestamp_ms, jamais de l'horloge systeme :
+ * Chaque regle compte dans une fenetre glissante, par IP (event->actor). Le
+ * temps vient toujours de event->timestamp_ms, jamais de l'horloge systeme :
  * le moteur peut ainsi rejouer de vieux logs de facon deterministe.
  */
 #include "siem/detection.h"
@@ -13,17 +13,32 @@
 #include <stdlib.h>
 #include <string.h>
 
-#define BRUTEFORCE_WINDOW_MS 30000 /* 30 secondes */
-#define BRUTEFORCE_THRESHOLD 5     /* 5 echecs dans la fenetre -> alerte */
-#define MAX_TRACKED_IPS 256        /* nombre d'IP suivies en parallele */
-#define MAX_FAILS 16               /* echecs gardes par IP (> THRESHOLD) */
+/* Brute force SSH */
+#define BF_WINDOW_MS 30000 /* 30 s */
+#define BF_THRESHOLD 5     /* 5 echecs -> alerte */
+#define BF_MAX 16          /* echecs gardes par IP (> seuil) */
 
-/* Ce qu'on retient pour une IP : ses derniers echecs (horodatage + id). */
+/* Port scan */
+#define PS_WINDOW_MS 10000 /* 10 s */
+#define PS_THRESHOLD 10    /* 10 ports distincts -> alerte */
+#define PS_MAX 16          /* cibles gardees par IP (>= seuil) */
+
+#define MAX_TRACKED_IPS 256 /* IP suivies en parallele */
+
+/* Ce qu'on retient pour une IP. */
 struct ip_tracker {
     char actor[EVENT_FIELD_MAX];
-    int64_t times[MAX_FAILS];
-    int64_t ids[MAX_FAILS];
-    size_t count;
+
+    /* brute force : horodatage + id des echecs d'auth */
+    int64_t fail_times[BF_MAX];
+    int64_t fail_ids[BF_MAX];
+    size_t fail_count;
+
+    /* port scan : cibles DISTINCTES sondees (+ horodatage + id) */
+    int64_t scan_times[PS_MAX];
+    int64_t scan_ids[PS_MAX];
+    char scan_targets[PS_MAX][EVENT_FIELD_MAX];
+    size_t scan_count;
 };
 
 struct detection_engine {
@@ -55,39 +70,86 @@ static struct ip_tracker *tracker_for(detection_engine_t *engine, const char *ip
     return t;
 }
 
-/* Retire les echecs trop vieux (horodatage < cutoff) en decalant le tableau. */
-static void purge_old(struct ip_tracker *t, int64_t cutoff) {
-    size_t keep = 0;
-    while (keep < t->count && t->times[keep] < cutoff)
-        keep++;
-    if (keep == 0)
-        return;
-    for (size_t i = keep; i < t->count; i++) {
-        t->times[i - keep] = t->times[i];
-        t->ids[i - keep] = t->ids[i];
-    }
-    t->count -= keep;
-}
-
-/* Construit et emet l'alerte brute force pour une IP. */
-static void raise_bruteforce(detection_engine_t *engine, const struct ip_tracker *t,
-                             int64_t ts_ms) {
+/* Construit et emet une alerte depuis une liste d'event_ids. */
+static void raise_alert(detection_engine_t *engine, const char *rule, event_severity_t severity,
+                        double confidence, const int64_t *ids, size_t count, int64_t ts_ms) {
     alert_t a = {0};
-    copy_str(a.rule, sizeof(a.rule), "ssh_bruteforce");
+    copy_str(a.rule, sizeof(a.rule), rule);
     a.timestamp_ms = ts_ms;
-    a.severity = SEVERITY_HIGH;
-    a.confidence = 0.9;
+    a.severity = severity;
+    a.confidence = confidence;
 
-    size_t m = t->count;
-    if (m > ALERT_EVENTS_MAX)
-        m = ALERT_EVENTS_MAX;
+    size_t m = count > ALERT_EVENTS_MAX ? ALERT_EVENTS_MAX : count;
     for (size_t i = 0; i < m; i++)
-        a.event_ids[i] = t->ids[i];
+        a.event_ids[i] = ids[i];
     a.event_count = m;
     a.chain_id = 0;
 
     if (engine->on_alert != NULL)
         engine->on_alert(&a, engine->ctx);
+}
+
+/* --- Regle 1 : brute force SSH --- */
+static void rule_bruteforce(detection_engine_t *engine, struct ip_tracker *t,
+                            const event_t *event) {
+    int64_t cutoff = event->timestamp_ms - BF_WINDOW_MS;
+
+    /* purge des echecs hors fenetre */
+    size_t keep = 0;
+    while (keep < t->fail_count && t->fail_times[keep] < cutoff)
+        keep++;
+    for (size_t i = keep; i < t->fail_count; i++) {
+        t->fail_times[i - keep] = t->fail_times[i];
+        t->fail_ids[i - keep] = t->fail_ids[i];
+    }
+    t->fail_count -= keep;
+
+    if (t->fail_count < BF_MAX) {
+        t->fail_times[t->fail_count] = event->timestamp_ms;
+        t->fail_ids[t->fail_count] = event->id;
+        t->fail_count++;
+    }
+
+    if (t->fail_count >= BF_THRESHOLD) {
+        raise_alert(engine, "ssh_bruteforce", SEVERITY_HIGH, 0.9, t->fail_ids, t->fail_count,
+                    event->timestamp_ms);
+        t->fail_count = 0; /* on repart a zero pour cette IP */
+    }
+}
+
+/* --- Regle 2 : port scan (cibles distinctes) --- */
+static void rule_portscan(detection_engine_t *engine, struct ip_tracker *t, const event_t *event) {
+    int64_t cutoff = event->timestamp_ms - PS_WINDOW_MS;
+
+    /* purge des sondages hors fenetre (horodatage + id + cible) */
+    size_t keep = 0;
+    while (keep < t->scan_count && t->scan_times[keep] < cutoff)
+        keep++;
+    for (size_t i = keep; i < t->scan_count; i++) {
+        t->scan_times[i - keep] = t->scan_times[i];
+        t->scan_ids[i - keep] = t->scan_ids[i];
+        copy_str(t->scan_targets[i - keep], EVENT_FIELD_MAX, t->scan_targets[i]);
+    }
+    t->scan_count -= keep;
+
+    /* deja vu cette cible dans la fenetre ? alors ce n'est pas un nouveau port */
+    for (size_t i = 0; i < t->scan_count; i++) {
+        if (strcmp(t->scan_targets[i], event->target) == 0)
+            return;
+    }
+
+    if (t->scan_count < PS_MAX) {
+        t->scan_times[t->scan_count] = event->timestamp_ms;
+        t->scan_ids[t->scan_count] = event->id;
+        copy_str(t->scan_targets[t->scan_count], EVENT_FIELD_MAX, event->target);
+        t->scan_count++;
+    }
+
+    if (t->scan_count >= PS_THRESHOLD) {
+        raise_alert(engine, "port_scan", SEVERITY_MEDIUM, 0.8, t->scan_ids, t->scan_count,
+                    event->timestamp_ms);
+        t->scan_count = 0; /* on repart a zero pour cette IP */
+    }
 }
 
 detection_engine_t *detection_create(detection_alert_cb on_alert, void *ctx) {
@@ -107,25 +169,14 @@ int detection_process_event(detection_engine_t *engine, const event_t *event) {
     if (engine == NULL || event == NULL)
         return -1;
 
-    /* Regle 1 : brute force SSH */
-    if (event->source == SOURCE_AUTH && event->type == EVENT_AUTH_FAIL) {
-        struct ip_tracker *t = tracker_for(engine, event->actor);
-        if (t == NULL)
-            return 0; /* trop d'IP suivies : on laisse passer sans suivre */
+    struct ip_tracker *t = tracker_for(engine, event->actor);
+    if (t == NULL)
+        return 0; /* trop d'IP suivies : on laisse passer sans suivre */
 
-        purge_old(t, event->timestamp_ms - BRUTEFORCE_WINDOW_MS);
-
-        if (t->count < MAX_FAILS) {
-            t->times[t->count] = event->timestamp_ms;
-            t->ids[t->count] = event->id;
-            t->count++;
-        }
-
-        if (t->count >= BRUTEFORCE_THRESHOLD) {
-            raise_bruteforce(engine, t, event->timestamp_ms);
-            t->count = 0; /* on repart a zero pour cette IP */
-        }
-    }
+    if (event->source == SOURCE_AUTH && event->type == EVENT_AUTH_FAIL)
+        rule_bruteforce(engine, t, event);
+    else if (event->source == SOURCE_NETWORK && event->type == EVENT_PORT_SCAN)
+        rule_portscan(engine, t, event);
 
     return 0;
 }

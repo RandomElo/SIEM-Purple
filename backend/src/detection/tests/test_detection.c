@@ -1,9 +1,10 @@
 /* Tests du moteur de detection (domaine B. Coeur).
- * Regle testee : brute force SSH (fenetre glissante).
+ * Regles : brute force SSH et port scan (fenetres glissantes).
  * Le temps vient de event->timestamp_ms, jamais de l'horloge.
  */
 #include "unity.h"
 
+#include <stdio.h>
 #include <string.h>
 
 #include "siem/detection.h"
@@ -22,19 +23,27 @@ static void on_alert(const alert_t *alert, void *ctx) {
     captured_count++;
 }
 
-/* Cree un moteur neuf AVANT chaque test... */
+/* Combien d'alertes d'une regle donnee ont ete levees. */
+static int count_rule(const char *rule) {
+    int n = 0;
+    for (size_t i = 0; i < captured_count && i < MAX_CAPTURED; i++)
+        if (strcmp(captured[i].rule, rule) == 0)
+            n++;
+    return n;
+}
+
 void setUp(void) {
     captured_count = 0;
     eng = detection_create(on_alert, NULL);
 }
 
-/* ...et le libere APRES chaque test (toujours appele, meme si le test echoue). */
 void tearDown(void) {
     detection_destroy(eng);
     eng = NULL;
 }
 
-/* Fabrique un echec de login SSH depuis une IP, a un instant donne. */
+/* --- Brute force SSH --- */
+
 static event_t auth_fail(const char *ip, int64_t ts_ms, int64_t id) {
     event_t e = {0};
     e.id = id;
@@ -49,22 +58,18 @@ static event_t auth_fail(const char *ip, int64_t ts_ms, int64_t id) {
     return e;
 }
 
-/* 5 echecs de la meme IP en 4 s -> une alerte ssh_bruteforce HIGH. */
 void test_bruteforce_raises_one_alert(void) {
     for (int i = 0; i < 5; i++) {
         event_t e = auth_fail("203.0.113.5", 1000 + (int64_t)i * 1000, i + 1);
         TEST_ASSERT_EQUAL_INT(0, detection_process_event(eng, &e));
     }
-
-    TEST_ASSERT_EQUAL_INT(1, (int)captured_count);
-    TEST_ASSERT_EQUAL_STRING("ssh_bruteforce", captured[0].rule);
+    TEST_ASSERT_EQUAL_INT(1, count_rule("ssh_bruteforce"));
     TEST_ASSERT_EQUAL_INT(SEVERITY_HIGH, captured[0].severity);
     TEST_ASSERT_EQUAL_INT(5, (int)captured[0].event_count);
     TEST_ASSERT_EQUAL_INT64(1, captured[0].event_ids[0]);
     TEST_ASSERT_EQUAL_INT64(5, captured[0].event_ids[4]);
 }
 
-/* 4 echecs seulement -> sous le seuil, pas d'alerte. */
 void test_below_threshold_no_alert(void) {
     for (int i = 0; i < 4; i++) {
         event_t e = auth_fail("203.0.113.5", 1000 + (int64_t)i * 1000, i + 1);
@@ -73,7 +78,6 @@ void test_below_threshold_no_alert(void) {
     TEST_ASSERT_EQUAL_INT(0, (int)captured_count);
 }
 
-/* 5 echecs mais 1 par minute -> trop etales, jamais 5 dans la fenetre. */
 void test_slow_attempts_no_alert(void) {
     for (int i = 0; i < 5; i++) {
         event_t e = auth_fail("203.0.113.5", (int64_t)i * 60000, i + 1);
@@ -82,7 +86,6 @@ void test_slow_attempts_no_alert(void) {
     TEST_ASSERT_EQUAL_INT(0, (int)captured_count);
 }
 
-/* 4 echecs sur 2 IP differentes -> chaque IP compte separement, pas d'alerte. */
 void test_two_ips_counted_separately(void) {
     for (int i = 0; i < 4; i++) {
         event_t a = auth_fail("10.0.0.1", 1000 + (int64_t)i * 100, i + 1);
@@ -93,11 +96,68 @@ void test_two_ips_counted_separately(void) {
     TEST_ASSERT_EQUAL_INT(0, (int)captured_count);
 }
 
+/* --- Port scan --- */
+
+/* Un sondage de port : meme IP, cible "host:port" variable. */
+static event_t port_probe(const char *ip, const char *target, int64_t ts_ms, int64_t id) {
+    event_t e = {0};
+    e.id = id;
+    e.timestamp_ms = ts_ms;
+    e.source = SOURCE_NETWORK;
+    e.type = EVENT_PORT_SCAN;
+    strcpy(e.actor, ip);
+    strcpy(e.target, target);
+    e.severity = SEVERITY_INFO;
+    strcpy(e.raw, "SYN probe");
+    strcpy(e.details_json, "{}");
+    return e;
+}
+
+/* 10 ports distincts depuis une IP en quelques s -> une alerte port_scan. */
+void test_portscan_raises_one_alert(void) {
+    for (int i = 0; i < 10; i++) {
+        char target[64];
+        snprintf(target, sizeof(target), "cible-ssh:%d", 20 + i);
+        event_t e = port_probe("203.0.113.9", target, 1000 + (int64_t)i * 200, i + 1);
+        detection_process_event(eng, &e);
+    }
+    TEST_ASSERT_EQUAL_INT(1, count_rule("port_scan"));
+    for (size_t i = 0; i < captured_count; i++) {
+        if (strcmp(captured[i].rule, "port_scan") == 0) {
+            TEST_ASSERT_EQUAL_INT(SEVERITY_MEDIUM, captured[i].severity);
+            TEST_ASSERT_EQUAL_INT(10, (int)captured[i].event_count);
+        }
+    }
+}
+
+/* Le meme port touche 10 fois -> 1 seule cible distincte, pas un scan. */
+void test_same_port_repeated_no_alert(void) {
+    for (int i = 0; i < 10; i++) {
+        event_t e = port_probe("203.0.113.9", "cible-ssh:22", 1000 + (int64_t)i * 200, i + 1);
+        detection_process_event(eng, &e);
+    }
+    TEST_ASSERT_EQUAL_INT(0, count_rule("port_scan"));
+}
+
+/* 10 ports distincts mais 1 par minute -> trop etales, pas d'alerte. */
+void test_portscan_slow_no_alert(void) {
+    for (int i = 0; i < 10; i++) {
+        char target[64];
+        snprintf(target, sizeof(target), "cible-ssh:%d", 20 + i);
+        event_t e = port_probe("203.0.113.9", target, (int64_t)i * 60000, i + 1);
+        detection_process_event(eng, &e);
+    }
+    TEST_ASSERT_EQUAL_INT(0, count_rule("port_scan"));
+}
+
 int main(void) {
     UNITY_BEGIN();
     RUN_TEST(test_bruteforce_raises_one_alert);
     RUN_TEST(test_below_threshold_no_alert);
     RUN_TEST(test_slow_attempts_no_alert);
     RUN_TEST(test_two_ips_counted_separately);
+    RUN_TEST(test_portscan_raises_one_alert);
+    RUN_TEST(test_same_port_repeated_no_alert);
+    RUN_TEST(test_portscan_slow_no_alert);
     return UNITY_END();
 }

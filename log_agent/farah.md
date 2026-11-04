@@ -87,3 +87,18 @@
   `postgresql://` encore presentes, son perimetre) ni aux journaux des autres.
 - A faire / a signaler : Eloi doit mettre a jour les DSN de test dans
   `backend/src/app/tests/` (`postgresql://...` -> chemin SQLite).
+
+## 2026-11-04 : detection — regle port scan
+
+- Demande : ajouter une 2e regle de detection (feuille de route etape 5).
+- Fait : regle `port_scan` (N cibles host:port DISTINCTES sondees par une IP
+  dans une fenetre de 10 s -> alerte MEDIUM). Emission d'alerte factorisee
+  (`raise_alert`) partagee avec le brute force. TDD RED -> GREEN, 3 tests en
+  plus (scan detecte, meme port repete = pas un scan, scan trop etale). 12/12.
+- Fichiers : `backend/src/detection/detection.c`,
+  `backend/src/detection/tests/test_detection.c`.
+- Decisions : la regle se declenche sur les events `EVENT_PORT_SCAN` de source
+  `SOURCE_NETWORK`, comptage des cibles DISTINCTES (10 ports differents = scan,
+  10 fois le meme port = non). Seuil 10 / fenetre 10 s en `#define`.
+- A faire / a signaler : a valider avec Thomas/Eloi : que le collecteur reseau
+  emet bien un `EVENT_PORT_SCAN` par port sonde (sinon adapter le type d'entree).
