@@ -36,6 +36,11 @@ int storage_list_alerts(storage_t *storage, int64_t since_ms, size_t limit, aler
 int storage_add_rejected(storage_t *storage, const rejected_line_t *line, int64_t *out_id);
 int storage_list_rejected(storage_t *storage, int64_t since_ms, size_t limit, rejected_line_t **out,
                           size_t *out_count);
+/* Exports events and alerts older than before_ms to a JSON Lines file created
+ * under dir_path, then deletes them from the database so it does not grow
+ * without bound. Writes the number of archived rows to *out_count (may be
+ * NULL). Returns 0 on success, negative on error. */
+int storage_archive(storage_t *storage, int64_t before_ms, const char *dir_path, size_t *out_count);
 void storage_free_list(void *list);
 
 #endif /* SIEM_STORAGE_H */
