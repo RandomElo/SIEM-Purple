@@ -150,6 +150,60 @@ void test_portscan_slow_no_alert(void) {
     TEST_ASSERT_EQUAL_INT(0, count_rule("port_scan"));
 }
 
+/* --- Correlation : scan PUIS brute force = chaine d'attaque --- */
+
+/* 10 ports sondes puis 5 echecs d'auth, meme IP, rapproches -> une chaine. */
+void test_scan_then_bruteforce_is_chained(void) {
+    for (int i = 0; i < 10; i++) {
+        char target[64];
+        snprintf(target, sizeof(target), "cible-ssh:%d", 20 + i);
+        event_t e = port_probe("203.0.113.9", target, 1000 + (int64_t)i * 200, i + 1);
+        detection_process_event(eng, &e);
+    }
+    for (int i = 0; i < 5; i++) {
+        event_t e = auth_fail("203.0.113.9", 4000 + (int64_t)i * 500, 100 + i);
+        detection_process_event(eng, &e);
+    }
+
+    TEST_ASSERT_EQUAL_INT(1, count_rule("port_scan"));
+    TEST_ASSERT_EQUAL_INT(1, count_rule("ssh_bruteforce"));
+    TEST_ASSERT_EQUAL_INT(1, count_rule("attack_chain"));
+
+    for (size_t i = 0; i < captured_count; i++) {
+        if (strcmp(captured[i].rule, "attack_chain") == 0) {
+            TEST_ASSERT_EQUAL_INT(SEVERITY_HIGH, captured[i].severity);
+            TEST_ASSERT_TRUE(captured[i].chain_id != 0);
+            /* la chaine couvre les deux phases (scan + brute force) */
+            TEST_ASSERT_TRUE(captured[i].event_count > 5);
+        }
+    }
+}
+
+/* Brute force sans scan prealable -> pas de chaine. */
+void test_bruteforce_without_scan_no_chain(void) {
+    for (int i = 0; i < 5; i++) {
+        event_t e = auth_fail("203.0.113.9", 1000 + (int64_t)i * 500, i + 1);
+        detection_process_event(eng, &e);
+    }
+    TEST_ASSERT_EQUAL_INT(1, count_rule("ssh_bruteforce"));
+    TEST_ASSERT_EQUAL_INT(0, count_rule("attack_chain"));
+}
+
+/* Scan puis brute force bien plus tard (hors fenetre de correlation) -> pas de chaine. */
+void test_scan_then_late_bruteforce_no_chain(void) {
+    for (int i = 0; i < 10; i++) {
+        char target[64];
+        snprintf(target, sizeof(target), "cible-ssh:%d", 20 + i);
+        event_t e = port_probe("203.0.113.9", target, 1000 + (int64_t)i * 200, i + 1);
+        detection_process_event(eng, &e);
+    }
+    for (int i = 0; i < 5; i++) {
+        event_t e = auth_fail("203.0.113.9", 600000 + (int64_t)i * 500, 100 + i);
+        detection_process_event(eng, &e);
+    }
+    TEST_ASSERT_EQUAL_INT(0, count_rule("attack_chain"));
+}
+
 int main(void) {
     UNITY_BEGIN();
     RUN_TEST(test_bruteforce_raises_one_alert);
@@ -159,5 +213,8 @@ int main(void) {
     RUN_TEST(test_portscan_raises_one_alert);
     RUN_TEST(test_same_port_repeated_no_alert);
     RUN_TEST(test_portscan_slow_no_alert);
+    RUN_TEST(test_scan_then_bruteforce_is_chained);
+    RUN_TEST(test_bruteforce_without_scan_no_chain);
+    RUN_TEST(test_scan_then_late_bruteforce_no_chain);
     return UNITY_END();
 }

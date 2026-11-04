@@ -102,3 +102,20 @@
   10 fois le meme port = non). Seuil 10 / fenetre 10 s en `#define`.
 - A faire / a signaler : a valider avec Thomas/Eloi : que le collecteur reseau
   emet bien un `EVENT_PORT_SCAN` par port sonde (sinon adapter le type d'entree).
+
+## 2026-11-04 : detection — correlation multi-sources (chaines d'attaque)
+
+- Demande : relier les attaques entre elles (feuille de route etape 6).
+- Fait : correlation port scan -> brute force. Quand une IP a declenche une
+  alerte port_scan puis un ssh_bruteforce dans les 2 min, le moteur emet une 3e
+  alerte `attack_chain` (HIGH, confiance 0.95) avec un `chain_id` unique reliant
+  les deux phases ; ses event_ids couvrent le scan + le brute force. TDD
+  RED -> GREEN, 3 tests (chaine detectee, brute force seul = pas de chaine,
+  scan trop ancien = pas de chaine). 12/12.
+- Fichiers : `backend/src/detection/detection.c`,
+  `backend/src/detection/tests/test_detection.c`.
+- Decisions : chaque IP memorise sa derniere alerte scan (horodatage + ids).
+  `chain_id` part de 1 (0 = pas de chaine, comme le dit alert.h). Fenetre de
+  correlation 2 min, en `#define`. Chaine consommee apres emission (pas de spam).
+- A faire / a signaler : le scoreur pourra scorer `attack_chain` plus haut
+  qu'un event isole (deja prevu dans le README).
