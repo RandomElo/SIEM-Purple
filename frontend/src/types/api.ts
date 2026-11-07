@@ -26,7 +26,11 @@ export interface SiemEvent {
 export interface Alert {
   id: number;
   rule: string;
+  mitre: string;
+  actor: string;
   timestamp_ms: number;
+  last_seen_ms: number;
+  repeat_count: number;
   severity: Severity;
   confidence: number;
   event_ids: number[];

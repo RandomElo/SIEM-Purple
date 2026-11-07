@@ -1,13 +1,22 @@
 # Log adapter config. UPSTREAM_HOST / UPSTREAM_PORT are filled in at startup by
 # the nginx image's envsubst step; nginx's own $variables are left untouched.
+
+# nginx's stock "combined" format only has a 1-second timestamp and never logs
+# a POST body, making several attacks invisible. $msec and $request_body add
+# both, with nginx's normal field escaping (contracts/lab.md).
+log_format lab_combined '$remote_addr - $remote_user [$time_local] [$msec] '
+                        '"$request" $status $body_bytes_sent '
+                        '"$http_referer" "$http_user_agent" '
+                        '"$request_body"';
+
 server {
     listen 80;
     server_name _;
 
     # The only telemetry the SIEM reads for this target: every request, hit or
-    # miss, logged in nginx "combined" format to the shared volume, whatever the
-    # upstream app is (see contracts/lab.md).
-    access_log /var/log/lab/web/access.log combined;
+    # miss, logged in nginx "lab_combined" format to the shared volume, whatever
+    # the upstream app is (see contracts/lab.md).
+    access_log /var/log/lab/web/access.log lab_combined;
 
     location / {
         proxy_pass http://${UPSTREAM_HOST}:${UPSTREAM_PORT};

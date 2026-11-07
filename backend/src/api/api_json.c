@@ -106,7 +106,11 @@ int api_alert_to_json(const alert_t *alert, cJSON **out) {
     }
     cJSON_AddNumberToObject(json, "id", (double)alert->id);
     cJSON_AddStringToObject(json, "rule", alert->rule);
+    cJSON_AddStringToObject(json, "mitre", alert->mitre);
+    cJSON_AddStringToObject(json, "actor", alert->actor);
     cJSON_AddNumberToObject(json, "timestamp_ms", (double)alert->timestamp_ms);
+    cJSON_AddNumberToObject(json, "last_seen_ms", (double)alert->last_seen_ms);
+    cJSON_AddNumberToObject(json, "repeat_count", alert->repeat_count);
     cJSON_AddStringToObject(json, "severity", severity_name(alert->severity));
     cJSON_AddNumberToObject(json, "confidence", alert->confidence);
     cJSON *event_ids = cJSON_AddArrayToObject(json, "event_ids");

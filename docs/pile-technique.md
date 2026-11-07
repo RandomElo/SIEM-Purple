@@ -9,7 +9,6 @@ détaille chaque brique, par moitié du projet.
 |---|---|
 | **C11** | Version 2011 du C, celle utilisée ; conforts modernes, toujours bas niveau. |
 | **CMake** | Génère le build multi-modules à partir d'une description unique. |
-| **libpcap** | Capture de paquets réseau (derrière Wireshark/tcpdump) ; alimente les collecteurs. |
 | **`epoll`** | Ingestion temps réel : une seule boucle d'événements attend sur toutes les sources. |
 | **SQLite** | Base SQL stockant événements et alertes ; archivage périodique vers des ZIP pour ne pas la laisser grossir. |
 | **cJSON** | Lecture/écriture de JSON en C ; sérialise événements et vérité terrain. |

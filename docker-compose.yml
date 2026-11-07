@@ -30,18 +30,12 @@ services:
       SIEM_DB_DSN: /var/lib/siem/siem.db
       SIEM_RUNS_DIR: /var/lib/siem/runs
       SIEM_API_PORT: "8080"
-    cap_add:
-      - NET_RAW
-      - NET_ADMIN
     ports:
       - "127.0.0.1:8080:8080" # no authentication (contracts/api.md): host only
     volumes:
       - siem-data:/var/lib/siem
       - lab-logs:/var/log/lab:ro
       - ./lab/runs:/var/lib/siem/runs:ro
-    networks:
-      - default
-      - lab
 
   # Dashboard (Vite dev server). VITE_USE_MOCKS=true runs it without the backend.
   frontend:
@@ -61,9 +55,4 @@ volumes:
   siem-data:
   lab-logs:
     name: siem-purple-lab-logs
-    external: true
-
-networks:
-  lab:
-    name: siem-purple-lab
     external: true

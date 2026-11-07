@@ -24,8 +24,11 @@ le dossier (`./bin/start.sh`).
 | `cible-poste` | Poste Linux « utilisateur » observé par un agent | `poste/agent.jsonl` (processus, connexions sortantes) |
 | `attaquant` | Machine d'où partent les scénarios | aucune (n'est pas observée) |
 
-Les logs des cibles sont exposés au SIEM par un volume partagé, et le réseau du
-labo est visible par libpcap. Noms et chemins : voir `contracts/lab.md`.
+Les logs des cibles sont exposés au SIEM par un volume partagé. Pour les
+sondages de ports, un capteur par cible exposée (`lab/sensor/`) partage son
+réseau et écrit les SYN reçus dans ce même volume (voir « Capteurs réseau »,
+`contracts/lab.md`) : le SIEM n'a pas besoin d'être sur le réseau du labo.
+Noms et chemins : voir `contracts/lab.md`.
 
 ## Banque de machines
 

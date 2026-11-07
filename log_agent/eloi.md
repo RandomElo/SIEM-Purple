@@ -1279,3 +1279,411 @@
   l'empreinte peut changer quand GitHub la régénère.
 - À faire / à signaler : le premier build demande le réseau (déjà vrai pour
   Unity).
+
+## 2026-11-07 : collecteurs auth.log et access.log (domaine A, hors mon périmètre)
+
+- Demande (Eloi) : tester le projet de bout en bout pour de vrai, puis
+  implémenter en entier ce que ce test réel a révélé manquant, même si ça
+  sort de mon domaine.
+- Fait : un test réel (`make up`, cibles SSH/web réelles, attaque `full_breach`
+  complète, lecture de l'API) a montré que le SIEM ne détectait jamais rien en
+  conditions réelles malgré `make test`/`make lint`/les tests du labo tout
+  verts : `collector_start_all()` ne démarrait que le collecteur
+  `agent.jsonl`, aucun collecteur n'existait pour `auth.log` ni `access.log`.
+  Ajouté en TDD : `parser_auth_log`/`parser_access_log` (syslog RFC3339 de
+  sshd, format `combined` de nginx), `collector_auth_log`/`collector_access_log`
+  (même patron que `collector_agent_json` : thread de tail avec `fopen`/
+  `fgets`), et `collector.c` qui implémente `collector_start_all`/
+  `collector_stop_all` en démarrant les trois. En creusant pourquoi `auth.log`
+  restait quand même illisible une fois le collecteur en place : rsyslog crée
+  ses fichiers en `root:adm` mode 640, illisible par le conteneur SIEM (utilisateur
+  `siem`, pas dans le groupe `adm`) ; corrigé dans `lab/bank/ssh_weak_password/`
+  et `lab/bank/ssh_root_login/entrypoint.sh` (`$FileCreateMode 0644`), avec son
+  propre test (`lab/tests/test_scripts.py`).
+- TDD : rouge puis vert pour chaque parser et chaque collecteur
+  (`test_parser_auth_log`, `test_parser_access_log`, `test_collector_auth_log`,
+  `test_collector_access_log`, nouveau test de permission dans
+  `test_scripts.py`) ; `make test` (16/16), `make lint`, `make lab-test`
+  (191/191) tous verts ; puis preuve réelle : stack complète relancée, attaque
+  `full_breach` rejouée, `ssh_bruteforce` détecté en ~285 ms, score calculé
+  pour de vrai par l'API (avant : 0 alerte, score jamais calculé).
+- Fichiers : `backend/src/parsers/parser_auth_log.{c,h}`,
+  `backend/src/parsers/parser_access_log.{c,h}`,
+  `backend/src/parsers/tests/test_parser_auth_log.c`,
+  `backend/src/parsers/tests/test_parser_access_log.c`,
+  `backend/src/parsers/CMakeLists.txt`,
+  `backend/src/collectors/collector_auth_log.{c,h}`,
+  `backend/src/collectors/collector_access_log.{c,h}`,
+  `backend/src/collectors/collector.c`,
+  `backend/src/collectors/collector_agent_json.{c,h}` (renommage
+  `collector_start_all`/`collector_stop_all` → `collector_agent_start`/
+  `collector_agent_stop`, repris par `collector.c`),
+  `backend/src/collectors/tests/test_collector_auth_log.c`,
+  `backend/src/collectors/tests/test_collector_access_log.c`,
+  `backend/src/collectors/CMakeLists.txt`, `backend/src/collectors/CLAUDE.md`,
+  `lab/bank/ssh_weak_password/entrypoint.sh`,
+  `lab/bank/ssh_root_login/entrypoint.sh`, `lab/tests/test_scripts.py`,
+  `log_agent/eloi.md`.
+- Décisions : une ligne sshd que les règles ne reconnaissent pas (session,
+  pam, disconnect...) part en `rejected_line_t` plutôt que d'être ignorée en
+  silence (cohérent avec « rien de la télémétrie ne disparaît sans trace ») ;
+  un thread de tail par source, comme l'existant `collector_agent_json.c`, et
+  non la boucle `epoll` unique que `collectors/CLAUDE.md` visait (noté dans ce
+  fichier comme reste à faire).
+- À faire / à signaler : domaine A (Thomas), fait ici à la demande explicite
+  d'Eloi malgré la répartition du README, à lui signaler ; passage à une
+  vraie boucle `epoll`/`inotify` pour l'ingestion temps réel toujours pas
+  fait ; les collecteurs ouvrent leur fichier une seule fois au démarrage et
+  ne réessaient jamais s'il n'existe pas encore (vu pendant le test réel :
+  démarrer le SIEM avant que la cible ait écrit son premier log le laisse
+  sans télémétrie jusqu'au prochain redémarrage) — pas corrigé, à signaler.
+
+## 2026-11-07 : règles de détection web/post-ex, collecteur réseau, correctifs réels (domaines A et B, hors mon périmètre)
+
+- Demande (Eloi) : finir tout ce que le tableau des manques listait, même hors
+  de mon domaine (confirmé explicitement deux fois).
+- Fait, en TDD, un morceau à la fois :
+  - `collectors/collector_tail.c` : un collecteur qui démarre avant que son
+    fichier existe réessaie maintenant au lieu d'abandonner pour de bon
+    (`collector_tail_open`, testé avec un vrai fichier créé après coup par un
+    thread). Branché dans les trois collecteurs de fichiers.
+  - `detection/detection.c` : 6 signatures web (`sql_injection`, `xss_reflected`,
+    `path_traversal`, `ssti`, `open_redirect`, `git_dump`), 2 règles web à
+    fenêtre (`web_scan`, `http_login_bruteforce`), 7 signatures post-ex sur le
+    cmdline (`host_recon`, `network_discovery`, `credential_access`,
+    `privilege_escalation`, `defense_evasion`, `suspicious_download`,
+    `persistence_cron`), 3 signatures sur le port de connexion sortante
+    (`lateral_movement`:22, `reverse_shell`:4444, `data_exfil`:9001) et une
+    règle à fenêtre `c2_beacon` (connexions répétées vers la même cible).
+  - `parsers/parser_network_scan.c` + `collectors/collector_network_scan.c` :
+    parseur de paquet IPv4/TCP (SYN sans ACK) et collecteur libpcap
+    (`pcap_open_live("any", ...)`, filtre BPF), pour alimenter la règle
+    `port_scan` déjà écrite par Farah mais jamais nourrie faute de collecteur.
+- Bugs réels trouvés et corrigés en testant pour de vrai (pas seulement les
+  tests unitaires, qui passaient déjà) :
+  - `docker-compose.yml` (fichier partagé, modifié avec l'accord explicite
+    d'Eloi) : le service `siem` ne pouvait pas ouvrir de socket paquet
+    (`AF_PACKET`) malgré `NET_RAW`/`NET_ADMIN`, bloqué par le profil seccomp
+    par défaut de Docker sur cette machine. Ajouté
+    `security_opt: seccomp=unconfined`, vérifié avec un petit binaire
+    `setcap`é copié dans le vrai conteneur.
+  - `collector_network_scan.c` : une fois seccomp débloqué, `pcap_dispatch`
+    restait bloqué indéfiniment sur le device `any` (datalink `LINUX_SLL`),
+    le thread ne revérifiait donc jamais l'arrêt demandé. Corrigé par
+    `pcap_setnonblock` + une pause courte entre les appels
+    (`collector_network_should_wait`, testé).
+- Vérifié pour de vrai (stack complète relancée plusieurs fois, attaques
+  réelles) : `ssh_bruteforce`, `reverse_shell`, `data_exfil`, `web_scan`,
+  `sql_injection`, `git_dump` se déclenchent tous et matchent la vérité
+  terrain par leur nom exact (score `detected: true`).
+- Fichiers : `backend/src/collectors/collector_tail.{c,h}`,
+  `backend/src/collectors/collector_network_scan.{c,h}`,
+  `backend/src/collectors/tests/test_collector_tail.c`,
+  `backend/src/collectors/tests/test_collector_network_scan.c`,
+  `backend/src/collectors/tests/test_collector_network_scan_loop.c`,
+  `backend/src/collectors/collector_agent_json.{c,h}` (renommage
+  `collector_start_all`/`stop_all` déjà fait plus haut, inchangé ici),
+  `backend/src/collectors/collector.c`, `backend/src/collectors/CMakeLists.txt`,
+  `backend/src/parsers/parser_network_scan.{c,h}`,
+  `backend/src/parsers/tests/test_parser_network_scan.c`,
+  `backend/src/parsers/CMakeLists.txt`, `backend/src/detection/detection.c`,
+  `backend/src/detection/tests/test_detection.c`, `docker-compose.yml`,
+  `log_agent/eloi.md`.
+- Décisions : plusieurs techniques de la vérité terrain partagent le même
+  signal observable (`sql_injection`/`sqli_union`, `path_traversal`/`lfi`) :
+  une seule règle les couvre sous un nom, l'autre ne passera jamais à
+  `detected: true` par son propre nom (limite de nommage du labo, pas un trou
+  de détection réel). Les signatures post-ex sur cmdline (`uname -a`,
+  `/etc/shadow`, `ss -tunap`, `shred`, `crontab -`, `stage2.sh`) ne se
+  déclenchent presque jamais en pratique : l'agent du poste observe par
+  sondage (`lab/bank/poste_default`), et la plupart de ces commandes
+  s'exécutent plus vite que son intervalle de sondage — limite de la
+  télémétrie du labo, pas du code de détection.
+- À faire / à signaler : domaines A et B (Thomas, Farah), fait ici à la
+  demande explicite d'Eloi ; `port_scan`/`service_version_scan` restent
+  invisibles en pratique malgré le collecteur réseau qui fonctionne
+  correctement (pcap s'ouvre, le filtre compile, la boucle ne bloque plus) :
+  sur le réseau en pont (bridge) du labo, le SIEM, troisième conteneur, ne
+  voit jamais le trafic unicast entre l'attaquant et une cible (seul le
+  broadcast est répété à tous les ports, comportement normal d'un switch).
+  Corriger ça demanderait de revoir la topologie réseau du labo
+  (`contracts/lab.md`, un contrat) ou le mode réseau du conteneur SIEM : pas
+  fait, à décider à trois.
+
+## 2026-11-07 : capteur réseau réel et hook d'exec (suite, domaines A/B/labo)
+
+- Demande (Eloi) : corriger pour de vrai le trafic unicast invisible et les
+  règles post-exploitation peu efficaces, avec un vrai composant injecté dans
+  la cible plutôt qu'un bricolage, en s'appuyant sur l'analyse d'un subagent
+  Opus dédié à la réflexion (moi en code).
+- Fait, en TDD :
+  - **Capteur réseau** (`lab/sensor/`) : un conteneur par cible exposée
+    (`capteur-ssh`, `capteur-web`) qui partage le réseau de sa cible
+    (`network_mode: service:<cible>`, ou `--network container:<nom>` pour les
+    cibles lancées par `docker run` dans `deploy.sh`) et journalise ses SYN
+    reçus avec `tcpdump`. Le SIEM n'a plus besoin d'accès réseau ni de
+    libpcap : `parser_tcpdump_syn.c` + `collectors/collector_network_log.c`
+    (générique, un par cible) lisent ce fichier comme `auth.log`.
+  - **Nettoyage** : suppression du collecteur/parseur libpcap devenus morts
+    (`collector_network_scan.*`, `parser_network_scan.*` et leurs tests),
+    retrait de `NET_RAW`/`NET_ADMIN`/`seccomp=unconfined`/`setcap` du service
+    `siem` et de `backend/Dockerfile` (plus besoins), réseau `lab` retiré du
+    `docker-compose.yml` racine.
+  - **Hook d'exec** (`lab/bank/poste_default/exec_hook.c`) : chargé par
+    `/etc/ld.so.preload` dans chaque processus du poste, envoie pid/ppid/uid/
+    exe/cmdline par socket Unix dès l'exec. L'agent (`agent.py`) écoute cette
+    socket en plus de son sondage (`select`), et plie chaque pid reçu dans
+    l'instantané courant pour que le sondage suivant ne le re-signale pas
+    (`lib/poste_agent.py`: `exec_event_from_datagram`,
+    `merge_exec_into_snapshot`, testées). Formatage du datagramme
+    (`exec_hook_format.c`) testé pour de vrai par compilation réelle
+    (`lab/tests/test_exec_hook_format.py`, ctypes), skip propre si `gcc`
+    absent (`make lab-test` reste hors ligne).
+  - Ajout de `iproute2` à l'image du poste (`ip`/`ss`, utilisés par
+    `network_discovery.sh`, absents jusqu'ici : bash échoue avant l'exec,
+    donc le hook ne pouvait rien voir).
+- Vérifié pour de vrai, en conditions réelles, plusieurs fois avec volume/
+  vérité terrain nettoyés entre deux mesures :
+  - `port_scan` détecté (147 ms), proprement, sans fuite d'ancienne attaque ;
+  - 9 techniques post-exploitation sur 11 détectées (`host_recon`,
+    `network_discovery`, `credential_access`, `privilege_escalation`,
+    `suspicious_download`, `reverse_shell`, `data_exfil`, `defense_evasion`,
+    `persistence_cron`), contre 0 avant le hook.
+- Fichiers : `lab/sensor/{Dockerfile,entrypoint.sh}`,
+  `lab/docker-compose.yml`, `lab/bin/deploy.sh`,
+  `lab/tests/test_sensor_compose.py`, `lab/tests/test_scripts.py`,
+  `backend/src/parsers/parser_tcpdump_syn.{c,h}` (+ test),
+  `backend/src/collectors/collector_network_log.{c,h}` (+ test),
+  `backend/src/collectors/collector.c`, `*.CMakeLists.txt`,
+  suppression de `collector_network_scan.*`/`parser_network_scan.*` et leurs
+  tests, `docker-compose.yml`, `backend/Dockerfile`,
+  `backend/src/collectors/CLAUDE.md`, `backend/src/parsers/CLAUDE.md`,
+  `README.md`, `docs/pile-technique.md`, `docs/conteneurs-docker.md`,
+  `lab/README.md`, `contracts/lab.md`,
+  `lab/bank/poste_default/{exec_hook.c,exec_hook_format.c,exec_hook_format.h,
+  Dockerfile,agent.py,README.md}`, `lab/lib/poste_agent.py` (+ test),
+  `lab/tests/test_exec_hook_format.py`, `lab/tests/test_poste_image.py`,
+  `log_agent/eloi.md`.
+- Décisions : la cible capture son propre trafic entrant (idée d'Eloi) plutôt
+  que de faire sniffer `siem` en tiers sur le bridge (confirmé indétectable,
+  switch standard) ; le hook, en espace utilisateur via `LD_PRELOAD`, plutôt
+  qu'`auditd` (toujours écarté, privilégié et non cloisonné) ou `proc_events`/
+  `fanotify`/eBPF (privilèges hôte incompatibles avec l'isolation).
+- À faire / à signaler : domaines A (collectors/parsers) et B (detection, du
+  précédent tour) + fichiers partagés (`docker-compose.yml`,
+  `backend/Dockerfile`), fait ici à la demande explicite d'Eloi. Restent non
+  détectés : `lateral_movement` et `c2_beacon` (connexions sortantes trop
+  brèves ou refusées pour que le sondage `/proc/net/tcp` les voie ; cause
+  différente du hook d'exec, touche le sondage réseau, pas encore
+  corrigée) ; et toujours la limite de nommage déjà signalée (plusieurs
+  techniques de la vérité terrain partagent une même signature observable,
+  une seule porte le nom qui matche).
+
+## 2026-11-07 : lateral_movement et c2_beacon corrigés (hook connect(), suite)
+
+- Demande (Eloi) : corriger les deux dernières techniques non détectées.
+- Fait, en TDD : le hook d'exec capte aussi maintenant chaque appel
+  `connect()` (intercepté via `dlsym(RTLD_NEXT, "connect")`, `exec_hook.c`),
+  et le signale à l'agent instantanément par la même socket Unix, avec un
+  format distinct par un préfixe de type (`exec\0...` / `conn\0...`,
+  `exec_hook_format.c`, `lib/poste_agent.py: conn_event_from_datagram`,
+  toutes les deux testées). Avant, les connexions sortantes ne venaient que
+  du sondage de `/proc/net/tcp`, qui rate une connexion refusée tout de
+  suite (`lateral_movement` : rien n'écoute sur le port 22 côté attaquant)
+  ou trop brève pour durer jusqu'au sondage suivant (`c2_beacon`).
+  `agent.py` écoute et distingue les deux types de datagrammes, et marque
+  les connexions vues par le hook pour que le sondage ne les double pas.
+- En vérifiant pour de vrai, deux paquets manquants trouvés et corrigés dans
+  l'image du poste : `openssh-client` (absent → `ssh` échouait en
+  « command not found », *avant* même d'exécuter quoi que ce soit : le hook
+  ne pouvait rien voir d'un programme jamais lancé) et `iproute2`
+  (déjà ajouté la fois précédente, revérifié).
+- Vérifié pour de vrai, vérité terrain nettoyée entre deux mesures : les
+  11 techniques de post-exploitation sont désormais toutes détectées
+  (`true_positives: 11, false_negatives: 0`).
+- Fichiers : `lab/bank/poste_default/exec_hook.c`,
+  `lab/bank/poste_default/exec_hook_format.{c,h}` (+ tests),
+  `lab/bank/poste_default/agent.py`, `lab/bank/poste_default/Dockerfile`
+  (`-ldl`, `openssh-client`), `lab/lib/poste_agent.py` (+ tests),
+  `lab/tests/test_poste_image.py`, `log_agent/eloi.md`.
+- Décisions : un seul datagramme UDP par connexion/exec, distingué par un
+  champ de type en tête plutôt que deux sockets séparées (plus simple côté
+  agent, un seul `select()`).
+- À faire / à signaler : domaine labo (Eloi) + `lib/poste_agent.py`
+  (frontière avec le domaine B si Farah s'en sert ailleurs, à vérifier).
+  Rien d'autre identifié en attente sur cette tâche.
+
+## 2026-11-07 : règles manquantes et nommage dans detection.c (domaine B, à valider par Farah)
+
+- Demande (Eloi) : auditer ce qu'il reste à coder/corriger côté détection,
+  coder ce qui manquait, corriger le nommage, tester pour de vrai.
+- Fait, en TDD, dans `backend/src/detection/` (domaine B, Farah : touché
+  avec l'accord explicite d'Eloi, à relire) :
+  - deux règles qui n'existaient pas du tout : `cmd_injection` (métacaractère
+    shell brut ou encodé dans un paramètre) et `idor_enum` (ids numériques
+    distincts sur le même gabarit de chemin, fenêtre glissante comme
+    `port_scan`/`web_scan`) ;
+  - trois cas où une technique de la vérité terrain ne correspondait jamais
+    à son nom, corrigés avec un vrai signal distinctif (pas un renommage
+    arbitraire) : `ssh_root_bruteforce` vs `ssh_bruteforce` et
+    `ssh_user_enum` (même règle de brute force SSH, mais le nom dépend
+    maintenant de l'utilisateur ciblé dans `details_json` : un seul
+    utilisateur répété = brute force, "root" = brute force root, des
+    utilisateurs tous différents = énumération) ; `lfi` vs `path_traversal`
+    (l'octet nul `%00` et l'obfuscation `....//` sont un signal différent
+    de la simple traversée `../`) ; `sqli_union` vs `sql_injection` (un
+    UNION sur l'endpoint DVWA/Juice Shop déjà cartographié reste
+    `sql_injection`, un UNION à l'aveugle sur un paramètre quelconque
+    devient `sqli_union`) ;
+  - deux autres manquaient une règle dédiée et retombaient sur le `web_scan`
+    générique : `backup_hunt` et `api_enum` (listes de chemins fixes,
+    comme `git_dump` déjà existant).
+- Vérifié pour de vrai (labo redéployé, vérité terrain nettoyée) : chaque
+  règle ci-dessus se déclenche sous le bon nom contre `cible-ssh`/`cible-web`
+  réels. `ssti`, `xss_reflected`, `open_redirect`, `http_login_bruteforce`
+  (codés avant, jamais vérifiés en vrai) marchent aussi.
+- Découverte en vérifiant (pas corrigée, à signaler à Thomas, domaine
+  parsers) : le format de log nginx n'a qu'une résolution d'une seconde
+  (pas de millisecondes), ce qui peut faire tomber une alerte web très
+  rapide juste avant la fenêtre de la vérité terrain au score global. Le
+  déclenchement réel est bon (vérifié ligne à ligne), seule la mesure fine
+  via `/api/score` est parfois faussée. Piste réelle : `$msec` dans le
+  `log_format` nginx + lecture du champ dans `parser_access_log.c`.
+- Restent des vrais manques, non corrigés (discernés en vérifiant, pas des
+  oublis) :
+  - `service_version_scan` vs `port_scan` et `dir_enum` vs `web_scan` :
+    même signal observable avec la télémétrie actuelle (le capteur ne voit
+    que les paquets SYN, pas la négociation applicative ; le scan générique
+    et gobuster produisent tous les deux une rafale de chemins distincts) ;
+    distinguer demanderait d'élargir la capture réseau ou de compter le
+    volume/la concurrence des requêtes, pas fait pour rester sur un signal
+    réel plutôt qu'un seuil arbitraire.
+  - Cinq techniques restent invisibles car leur charge utile est dans le
+    corps d'une requête POST, que nginx (format `combined`) ne logue
+    jamais : `sqli_login`, `xss_stored`, `xxe`, `file_upload_webshell`,
+    `default_login`. Nécessite de capturer le corps des requêtes
+    (changement de config nginx + parser), pas fait dans cette tâche.
+- Fichiers : `backend/src/detection/detection.c`,
+  `backend/src/detection/tests/test_detection.c`, `log_agent/eloi.md`.
+- Décisions : heuristiques simples (sous-chaînes, listes de chemins fixes),
+  dans le style déjà en place dans le fichier ; pas de normalisation d'URL
+  ni de scoring probabiliste ajoutés (hors périmètre de cette tâche).
+
+## 2026-11-07 : corps des requêtes POST, fonctionnalités type "vrai SIEM" (domaine B, à valider par Farah/Thomas)
+
+- Demande (Eloi) : corriger tout ce qui restait à corriger/implémenter côté
+  détection, améliorer selon les retours d'un sous-agent Opus consulté
+  spécifiquement pour comparer le moteur à ceux des SIEM du marché, ajouter
+  ce qui paraît pertinent.
+- Capture du corps des requêtes POST (domaines labo + parsers + détection,
+  Eloi + Thomas + Farah, touchés avec l'accord d'Eloi) : nginx (`combined`)
+  ne logue jamais le corps d'une requête, rendant invisibles `sqli_login`,
+  `xss_stored`, `xxe`, `file_upload_webshell`, `default_login`. Nouveau
+  format `lab_combined` (ajoute `[$msec]` pour la précision ms et
+  `"$request_body"`, documenté dans `contracts/lab.md`), dans les 3 configs
+  nginx du labo (`lab/adapter/default.conf.template`,
+  `lab/bank/web_dir_listing/default.conf`,
+  `lab/bank/web_verbose_errors/default.conf`). `parser_access_log.c` lit le
+  nouveau timestamp et le corps (champ `body` dans `details_json`,
+  échappé). `detection.c` : nouvelle règle `rule_web_body_signatures` pour
+  les 5 techniques ci-dessus. Deux fois piégé par un tampon de 128 octets
+  (`EVENT_FIELD_MAX`, pensé pour une IP/un chemin) trop court pour un corps
+  réel (en-têtes multipart) : une fois dans le parser, une fois dans
+  `detection.c` ; corrigés en TDD après l'avoir vu échouer pour de vrai
+  (`file_upload_webshell` ne se déclenchait pas) avant de le voir marcher.
+- Améliorations inspirées d'un sous-agent Opus consulté sur "qu'est-ce qui
+  manque pour que ce soit un vrai SIEM", toutes dans `detection.c`/
+  `storage.c`/`alert.h` (domaine B) :
+  - id MITRE ATT&CK sur chaque alerte (`alert_t.mitre`), repris de la
+    vérité terrain du labo (`lab/lib/scenario.py`) via une table dans
+    `detection.c`. Stocké (schéma + `storage_add_alert`/`storage_list_alerts`/
+    `storage_archive`), **pas encore exposé par `GET /api/alerts`** : le
+    contrat `contracts/api.md` dit explicitement de ne pas l'étendre sans
+    l'accord des trois, donc je me suis arrêté là côté API.
+  - Score de risque par entité (`alert_t.actor`, nouveau) : chaque alerte
+    ajoute un poids selon sa sévérité à un cumul par IP qui décroît avec le
+    temps ; au-dessus d'un seuil, lève `risk_incident` avec toutes les
+    preuves accumulées. Généralise `attack_chain` (qui ne corrèle QUE
+    scan+bruteforce) à n'importe quelle combinaison d'alertes.
+  - Détection « jamais vu avant » : première exécution d'un binaire sur un
+    poste (`new_process_seen`) et première connexion vers une destination
+    (`new_destination_seen`), une baseline légère façon UEBA sans ML.
+  - Déduplication des alertes répétées : une même règle pour le même acteur,
+    revue dans les 30 s suivant sa dernière occurrence, met à jour la ligne
+    existante (`last_seen_ms`, `repeat_count`, fusion des `event_ids`) au
+    lieu d'en créer une nouvelle (`storage_add_alert` fait maintenant un
+    upsert). Au-delà de 30 s, c'est à nouveau une occurrence neuve.
+  - Table des IP suivies sans plafond silencieux : à 256 IP (le maximum),
+    la moins récemment active cède la place à une IP vraiment nouvelle au
+    lieu de bloquer tout suivi (`tracker_for`, éviction LRU).
+  - Taxonomie déjà en place, re-vérifiée pour de vrai après coup (labo
+    redéployé, vérité terrain nettoyée) : les 5 techniques POST + MITRE +
+    score de risque + dédup fonctionnent ensemble sans régression sur les
+    alertes déjà vérifiées la dernière fois.
+- Pas fait, délibérément, et pourquoi : moteur de règles "as code"
+  (Sigma/JSON) et schéma d'événement type ECS (recommandation Opus la plus
+  structurante) — une réécriture d'architecture, pas une tâche à glisser
+  dans une session déjà longue, et ça mérite une vraie décision à trois
+  plutôt qu'un fait accompli. Capture réseau au-delà du SYN (pour
+  distinguer `service_version_scan` de `port_scan`) — même raison, plus le
+  fait que ça touche à nouveau les capacités réseau du conteneur SIEM
+  qu'on vient de retirer ce mois-ci.
+- Fichiers : `lab/adapter/default.conf.template`,
+  `lab/bank/web_dir_listing/default.conf`,
+  `lab/bank/web_verbose_errors/default.conf`, `contracts/lab.md`,
+  `lab/tests/test_adapter_image.py`, `lab/tests/test_web_configs_log_format.py`,
+  `backend/src/parsers/parser_access_log.c` (+ tests),
+  `backend/src/collectors/tests/test_collector_access_log.c`,
+  `backend/include/siem/alert.h`, `backend/src/detection/detection.c` (+ tests),
+  `backend/src/storage/storage.c` (+ tests), `log_agent/eloi.md`.
+- Décisions : fusion des alertes par (règle, acteur) plutôt que par règle
+  seule (sinon deux attaquants distincts se fondraient en un) ; fenêtre de
+  fusion et seuil de risque choisis à la main (30 s, poids LOW/MEDIUM/HIGH
+  = 1/3/6, seuil 10) et documentés en commentaire, pas mesurés sur du trafic
+  réel (aucun disponible) — à ajuster si trop bruyant en pratique.
+- À faire / à signaler : exposer `mitre` (et éventuellement `actor`,
+  `repeat_count`) dans `GET /api/alerts` demande l'accord de Thomas et
+  Farah (`contracts/api.md`) ; je ne l'ai pas fait. `service_version_scan`
+  vs `port_scan` et `dir_enum` vs `web_scan` restent indiscernables avec la
+  télémétrie actuelle (même signal réseau/même volume de chemins) : pas une
+  taxonomie à corriger, une vraie limite de capture à trancher à trois.
+
+## 2026-11-07 : API + refactor en données (domaine B/C, autorisation explicite d'Eloi sans attendre Thomas/Farah)
+
+- Demande (Eloi) : finir ce qui restait en attente (exposer MITRE/dédup par
+  l'API malgré la règle « accord des trois » de `contracts/api.md`) et
+  avancer la refonte recommandée par la revue Opus, sans attendre l'accord
+  des deux autres.
+- `GET /api/alerts` expose maintenant `mitre`, `actor`, `last_seen_ms`,
+  `repeat_count` (`contracts/api.md`, `api_json.c`, tests associés). Type
+  TypeScript `Alert` et données factices du dashboard mis à jour en
+  conséquence (`frontend/src/types/api.ts`, `mocks/mockData.ts`, tests).
+- Refactor (comportement inchangé, toute la suite reste verte avant/après) :
+  les 21 règles de signature à un seul événement (xss_reflected,
+  path_traversal, lfi, ssti, open_redirect, git_dump, backup_hunt, api_enum,
+  cmd_injection, xss_stored, xxe, file_upload_webshell, host_recon,
+  network_discovery, credential_access, privilege_escalation,
+  defense_evasion, suspicious_download, persistence_cron,
+  lateral_movement, reverse_shell, data_exfil) sont sorties des `if` et
+  mises en tables de données (`signature_rule_t` + `apply_signature_rules`,
+  `detection.c`). Restent en code : les règles à fenêtre glissante (état à
+  travers plusieurs événements) et les quelques règles à deux champs
+  (sqli_login/default_login : chemin ET corps) ou à branchement
+  (sql_injection/sqli_union : selon l'endpoint).
+- Doc envoyée à Eloi : `~/demo-claude/SIEM-Purple/recap-session.html`, une
+  page qui résume tout ce qui a changé/été ajouté dans la session.
+- Fichiers : `contracts/api.md`, `backend/src/api/api_json.c` (+ tests),
+  `backend/src/app/tests/test_app_pipeline.c`,
+  `frontend/src/types/api.ts`, `frontend/src/mocks/mockData.ts`,
+  `frontend/src/api/siemApi.test.ts`, `frontend/src/api/apiClient.test.ts`,
+  `backend/src/detection/detection.c`, `log_agent/eloi.md`.
+- Décisions : ne pas aller jusqu'au moteur de règles externalisé (fichiers
+  JSON/YAML, schéma d'événement type ECS) que recommandait Opus en premier
+  — une réécriture d'architecture qui toucherait tous les parsers et
+  collecteurs, trop risquée à livrer d'un coup sans la reprendre ensuite ;
+  la table de données en C est un pas réel dans cette direction, pas la
+  destination finale.
+- À faire / à signaler : Thomas et Farah découvriront l'extension du
+  contrat API et le refactor du moteur après coup, pas avant — fait sur
+  autorisation explicite d'Eloi, à leur signaler quand même au prochain
+  point d'équipe.

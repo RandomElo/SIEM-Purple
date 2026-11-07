@@ -8,29 +8,47 @@ d'authentification et d'accès.
 ## L'agent
 
 Un agent léger (`agent.py`) tourne comme processus principal du conteneur. Il
-sonde `/proc` et écrit une ligne JSON par évènement dans
-`/var/log/lab/poste/agent.jsonl` (vu par le SIEM sous `/var/log/lab/`, voir
-`contracts/lab.md`). La logique pure (diff de processus, lecture de
-`/proc/net/tcp`) vit dans `lib/poste_agent.py` et `lib/host_telemetry.py`, et
-elle est testée ; l'agent n'ajoute que la lecture réelle de `/proc` et la
-boucle de sondage, vérifiées par `tests/integration_test.sh`.
+écrit une ligne JSON par évènement dans `/var/log/lab/poste/agent.jsonl` (vu
+par le SIEM sous `/var/log/lab/`, voir `contracts/lab.md`), à partir de deux
+sources :
 
-L'agent sonde toutes les 0,2 s. Pour ne pas manquer les connexions courtes
-(beacon, téléchargement) qui s'ouvrent et se ferment entre deux sondages, il
-retient aussi les sockets en cours de fermeture ou récemment fermés
-(`FIN_WAIT`, `TIME_WAIT`, `CLOSE_WAIT`), qui persistent assez longtemps pour être
-vus au sondage suivant. Le processus qui lance la connexion est de toute façon
-toujours journalisé.
+- **le hook d'exec** (`exec_hook.c`), chargé dans chaque processus du poste
+  via `/etc/ld.so.preload` : son constructeur envoie pid/ppid/uid/exe/cmdline
+  à l'agent par une socket Unix (`/run/poste-agent/exec.sock`) dès l'exec,
+  avant même que la commande ait fini de s'exécuter ;
+- **le sondage de `/proc`** (toutes les 0,2 s), qui reste le filet de
+  secours : binaires statiques (non concernés par `ld.so.preload`) et
+  connexions sortantes.
+
+Sans le hook, l'agent ratait la plupart des commandes de post-exploitation :
+beaucoup durent une poignée de millisecondes, bien moins que l'intervalle de
+sondage. Le hook les attrape toutes, le sondage ne sert plus qu'en filet de
+secours pour ce qui lui échappe (binaires statiques) et pour les connexions.
+
+La logique pure (diff de processus, lecture de `/proc/net/tcp`, décodage d'un
+datagramme du hook) vit dans `lib/poste_agent.py` et `lib/host_telemetry.py`,
+et elle est testée (`lib/tests/test_poste_agent.py`). Le constructeur C
+lui-même (`exec_hook.c`) n'a qu'une seule partie pure, testée pour de vrai en
+compilant le code réel (`lab/tests/test_exec_hook_format.py`) : le formatage
+du datagramme. Le reste (lecture de `/proc/self/*`, socket, boucle de
+sondage côté agent) est la coquille non testable, vérifiée par
+`tests/integration_test.sh`.
+
+Pour les connexions courtes (beacon, téléchargement) qui s'ouvrent et se
+ferment entre deux sondages, l'agent retient aussi les sockets en cours de
+fermeture ou récemment fermés (`FIN_WAIT`, `TIME_WAIT`, `CLOSE_WAIT`), qui
+persistent assez longtemps pour être vus au sondage suivant.
 
 ### Pourquoi pas `auditd`
 
-On a envisagé de remplacer l'agent par sondage par `auditd` (audit au niveau des
-appels système). Décision : non adopté. Le sous-système d'audit du noyau est
-global à l'hôte et n'est pas cloisonné par conteneur ; faire tourner `auditd`
-dans la cible imposerait le mode privilégié et interférerait avec l'audit de la
-machine hôte, ce qui casserait l'isolation du labo. L'agent par sondage, durci
-comme ci-dessus, couvre le besoin (processus et connexions, y compris brèves)
-tout en restant simple, testable et sans privilège.
+On a envisagé de remplacer l'agent par `auditd` (audit au niveau des appels
+système). Décision : non adopté. Le sous-système d'audit du noyau est global
+à l'hôte et n'est pas cloisonné par conteneur ; faire tourner `auditd` dans
+la cible imposerait le mode privilégié et interférerait avec l'audit de la
+machine hôte, ce qui casserait l'isolation du labo. Le hook d'exec couvre le
+même besoin (voir chaque commande, même brève) sans quitter le conteneur ni
+demander de privilège : `LD_PRELOAD` est un mécanisme ordinaire de l'éditeur
+de liens dynamique, pas un accès au système de l'hôte.
 
 ## Format de `agent.jsonl` (validé par le domaine A)
 

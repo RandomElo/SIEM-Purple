@@ -7,7 +7,8 @@
 
 find_package(Threads REQUIRED)
 
-add_library(siem_collectors collector_agent_json.c)
+add_library(siem_collectors collector.c collector_tail.c collector_agent_json.c
+  collector_auth_log.c collector_access_log.c collector_network_log.c)
 
 target_include_directories(siem_collectors PUBLIC
   ${CMAKE_CURRENT_SOURCE_DIR}
@@ -21,5 +22,29 @@ target_link_libraries(siem_collectors PUBLIC
 siem_add_test(
   test_collector_agent_json
   tests/test_collector_agent_json.c
+  LIBS siem_collectors
+)
+
+siem_add_test(
+  test_collector_auth_log
+  tests/test_collector_auth_log.c
+  LIBS siem_collectors
+)
+
+siem_add_test(
+  test_collector_access_log
+  tests/test_collector_access_log.c
+  LIBS siem_collectors
+)
+
+siem_add_test(
+  test_collector_tail
+  tests/test_collector_tail.c
+  LIBS siem_collectors
+)
+
+siem_add_test(
+  test_collector_network_log
+  tests/test_collector_network_log.c
   LIBS siem_collectors
 )

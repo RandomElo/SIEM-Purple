@@ -6,6 +6,7 @@
 #include <time.h>
 #include <unistd.h>
 
+#include "collector_tail.h"
 #include "parser_agent_json.h"
 
 #define COLLECTOR_AGENT_PATH "/var/log/lab/poste/agent.jsonl"
@@ -78,7 +79,7 @@ static void *agent_collector_thread(void *argument) {
     FILE *input;
     char line[EVENT_RAW_MAX];
 
-    input = fopen(COLLECTOR_AGENT_PATH, "r");
+    input = collector_tail_open(COLLECTOR_AGENT_PATH, &collector_running, COLLECTOR_POLL_MS);
     if (input == NULL) {
         return NULL;
     }
@@ -103,7 +104,7 @@ static void *agent_collector_thread(void *argument) {
     return NULL;
 }
 
-int collector_start_all(collector_event_cb on_event, collector_reject_cb on_reject, void *ctx) {
+int collector_agent_start(collector_event_cb on_event, collector_reject_cb on_reject, void *ctx) {
     if (on_event == NULL || on_reject == NULL || collector_running != 0) {
         return -1;
     }
@@ -121,7 +122,7 @@ int collector_start_all(collector_event_cb on_event, collector_reject_cb on_reje
     return 0;
 }
 
-void collector_stop_all(void) {
+void collector_agent_stop(void) {
     if (collector_running == 0) {
         return;
     }

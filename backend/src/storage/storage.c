@@ -30,7 +30,11 @@ static const char *SCHEMA = "CREATE TABLE IF NOT EXISTS events ("
                             "CREATE TABLE IF NOT EXISTS alerts ("
                             "  id           INTEGER PRIMARY KEY AUTOINCREMENT,"
                             "  rule         TEXT    NOT NULL,"
+                            "  mitre        TEXT    NOT NULL DEFAULT '',"
+                            "  actor        TEXT    NOT NULL DEFAULT '',"
                             "  timestamp_ms INTEGER NOT NULL,"
+                            "  last_seen_ms INTEGER NOT NULL DEFAULT 0,"
+                            "  repeat_count INTEGER NOT NULL DEFAULT 1,"
                             "  severity     INTEGER NOT NULL,"
                             "  confidence   REAL    NOT NULL,"
                             "  event_ids    TEXT    NOT NULL,"
@@ -216,27 +220,85 @@ int storage_list_events(storage_t *storage, int64_t since_ms, size_t limit, even
     return 0;
 }
 
-int storage_add_alert(storage_t *storage, const alert_t *alert, int64_t *out_id) {
-    if (storage == NULL || alert == NULL)
+/* Une meme regle, pour le meme acteur, revue moins de ce delai apres sa
+ * derniere occurrence : on la met a jour au lieu d'ouvrir une ligne de plus
+ * (sinon un cas bruyant - une alerte qui se repete en continu - inonderait
+ * la table de doublons identiques). Passe ce delai, c'est une nouvelle
+ * occurrence a part entiere. */
+#define STORAGE_ALERT_MERGE_WINDOW_MS 30000
+
+/* Alerte existante (meme regle, meme acteur) a fusionner, ou NULL. */
+static int64_t find_mergeable_alert(storage_t *storage, const char *rule, const char *actor,
+                                    int64_t ts_ms, int64_t *out_last_seen_ms,
+                                    int64_t *out_event_ids, size_t *out_event_count,
+                                    int32_t *out_repeat_count) {
+    static const char *SQL = "SELECT id, last_seen_ms, event_ids, repeat_count FROM alerts"
+                             " WHERE rule = ? AND actor = ? AND last_seen_ms >= ?"
+                             " ORDER BY last_seen_ms DESC LIMIT 1;";
+
+    sqlite3_stmt *stmt = NULL;
+    if (sqlite3_prepare_v2(storage->db, SQL, -1, &stmt, NULL) != SQLITE_OK)
         return -1;
 
+    sqlite3_bind_text(stmt, 1, rule, -1, SQLITE_TRANSIENT);
+    sqlite3_bind_text(stmt, 2, actor, -1, SQLITE_TRANSIENT);
+    sqlite3_bind_int64(stmt, 3, ts_ms - STORAGE_ALERT_MERGE_WINDOW_MS);
+
+    int64_t id = -1;
+    if (sqlite3_step(stmt) == SQLITE_ROW) {
+        id = sqlite3_column_int64(stmt, 0);
+        *out_last_seen_ms = sqlite3_column_int64(stmt, 1);
+        *out_event_count =
+            decode_ids((const char *)sqlite3_column_text(stmt, 2), out_event_ids, ALERT_EVENTS_MAX);
+        *out_repeat_count = sqlite3_column_int(stmt, 3);
+    }
+    sqlite3_finalize(stmt);
+    return id;
+}
+
+static int update_merged_alert(storage_t *storage, int64_t id, int64_t last_seen_ms,
+                               int32_t repeat_count, const int64_t *event_ids, size_t event_count) {
+    char ids[ALERT_EVENTS_MAX * 21 + 1];
+    encode_ids(ids, sizeof(ids), event_ids, event_count);
+
+    static const char *SQL = "UPDATE alerts SET last_seen_ms = ?, repeat_count = ?, "
+                             "event_ids = ? WHERE id = ?;";
+    sqlite3_stmt *stmt = NULL;
+    if (sqlite3_prepare_v2(storage->db, SQL, -1, &stmt, NULL) != SQLITE_OK)
+        return -1;
+
+    sqlite3_bind_int64(stmt, 1, last_seen_ms);
+    sqlite3_bind_int(stmt, 2, repeat_count);
+    sqlite3_bind_text(stmt, 3, ids, -1, SQLITE_TRANSIENT);
+    sqlite3_bind_int64(stmt, 4, id);
+
+    int rc = sqlite3_step(stmt);
+    sqlite3_finalize(stmt);
+    return rc == SQLITE_DONE ? 0 : -1;
+}
+
+static int insert_new_alert(storage_t *storage, const alert_t *alert, int64_t *out_id) {
     char ids[ALERT_EVENTS_MAX * 21 + 1];
     encode_ids(ids, sizeof(ids), alert->event_ids, alert->event_count);
 
     static const char *SQL =
-        "INSERT INTO alerts (rule, timestamp_ms, severity, confidence, event_ids, chain_id)"
-        " VALUES (?, ?, ?, ?, ?, ?);";
+        "INSERT INTO alerts (rule, mitre, actor, timestamp_ms, last_seen_ms, repeat_count, "
+        "severity, confidence, event_ids, chain_id)"
+        " VALUES (?, ?, ?, ?, ?, 1, ?, ?, ?, ?);";
 
     sqlite3_stmt *stmt = NULL;
     if (sqlite3_prepare_v2(storage->db, SQL, -1, &stmt, NULL) != SQLITE_OK)
         return -1;
 
     sqlite3_bind_text(stmt, 1, alert->rule, -1, SQLITE_TRANSIENT);
-    sqlite3_bind_int64(stmt, 2, alert->timestamp_ms);
-    sqlite3_bind_int(stmt, 3, (int)alert->severity);
-    sqlite3_bind_double(stmt, 4, alert->confidence);
-    sqlite3_bind_text(stmt, 5, ids, -1, SQLITE_TRANSIENT);
-    sqlite3_bind_int64(stmt, 6, alert->chain_id);
+    sqlite3_bind_text(stmt, 2, alert->mitre, -1, SQLITE_TRANSIENT);
+    sqlite3_bind_text(stmt, 3, alert->actor, -1, SQLITE_TRANSIENT);
+    sqlite3_bind_int64(stmt, 4, alert->timestamp_ms);
+    sqlite3_bind_int64(stmt, 5, alert->timestamp_ms);
+    sqlite3_bind_int(stmt, 6, (int)alert->severity);
+    sqlite3_bind_double(stmt, 7, alert->confidence);
+    sqlite3_bind_text(stmt, 8, ids, -1, SQLITE_TRANSIENT);
+    sqlite3_bind_int64(stmt, 9, alert->chain_id);
 
     int rc = sqlite3_step(stmt);
     sqlite3_finalize(stmt);
@@ -248,6 +310,35 @@ int storage_add_alert(storage_t *storage, const alert_t *alert, int64_t *out_id)
     return 0;
 }
 
+int storage_add_alert(storage_t *storage, const alert_t *alert, int64_t *out_id) {
+    if (storage == NULL || alert == NULL)
+        return -1;
+
+    int64_t existing_last_seen_ms = 0;
+    int64_t existing_ids[ALERT_EVENTS_MAX];
+    size_t existing_count = 0;
+    int32_t existing_repeat = 0;
+
+    int64_t existing_id = find_mergeable_alert(storage, alert->rule, alert->actor,
+                                               alert->timestamp_ms, &existing_last_seen_ms,
+                                               existing_ids, &existing_count, &existing_repeat);
+    if (existing_id < 0)
+        return insert_new_alert(storage, alert, out_id);
+
+    for (size_t i = 0; i < alert->event_count && existing_count < ALERT_EVENTS_MAX; i++)
+        existing_ids[existing_count++] = alert->event_ids[i];
+
+    int64_t last_seen_ms =
+        alert->timestamp_ms > existing_last_seen_ms ? alert->timestamp_ms : existing_last_seen_ms;
+    if (update_merged_alert(storage, existing_id, last_seen_ms, existing_repeat + 1, existing_ids,
+                            existing_count) != 0)
+        return -1;
+
+    if (out_id != NULL)
+        *out_id = existing_id;
+    return 0;
+}
+
 int storage_list_alerts(storage_t *storage, int64_t since_ms, size_t limit, alert_t **out,
                         size_t *out_count) {
     if (storage == NULL || out == NULL || out_count == NULL)
@@ -255,12 +346,12 @@ int storage_list_alerts(storage_t *storage, int64_t since_ms, size_t limit, aler
     *out = NULL;
     *out_count = 0;
 
-    static const char *SQL =
-        "SELECT id, rule, timestamp_ms, severity, confidence, event_ids, chain_id"
-        " FROM alerts"
-        " WHERE timestamp_ms > ?"
-        " ORDER BY timestamp_ms ASC, id ASC"
-        " LIMIT ?;";
+    static const char *SQL = "SELECT id, rule, mitre, actor, timestamp_ms, last_seen_ms, "
+                             "repeat_count, severity, confidence, event_ids, chain_id"
+                             " FROM alerts"
+                             " WHERE timestamp_ms > ?"
+                             " ORDER BY timestamp_ms ASC, id ASC"
+                             " LIMIT ?;";
 
     sqlite3_stmt *stmt = NULL;
     if (sqlite3_prepare_v2(storage->db, SQL, -1, &stmt, NULL) != SQLITE_OK)
@@ -294,12 +385,16 @@ int storage_list_alerts(storage_t *storage, int64_t since_ms, size_t limit, aler
         *a = (alert_t){0};
         a->id = sqlite3_column_int64(stmt, 0);
         copy_text(a->rule, sizeof(a->rule), sqlite3_column_text(stmt, 1));
-        a->timestamp_ms = sqlite3_column_int64(stmt, 2);
-        a->severity = (event_severity_t)sqlite3_column_int(stmt, 3);
-        a->confidence = sqlite3_column_double(stmt, 4);
+        copy_text(a->mitre, sizeof(a->mitre), sqlite3_column_text(stmt, 2));
+        copy_text(a->actor, sizeof(a->actor), sqlite3_column_text(stmt, 3));
+        a->timestamp_ms = sqlite3_column_int64(stmt, 4);
+        a->last_seen_ms = sqlite3_column_int64(stmt, 5);
+        a->repeat_count = sqlite3_column_int(stmt, 6);
+        a->severity = (event_severity_t)sqlite3_column_int(stmt, 7);
+        a->confidence = sqlite3_column_double(stmt, 8);
         a->event_count =
-            decode_ids((const char *)sqlite3_column_text(stmt, 5), a->event_ids, ALERT_EVENTS_MAX);
-        a->chain_id = sqlite3_column_int64(stmt, 6);
+            decode_ids((const char *)sqlite3_column_text(stmt, 9), a->event_ids, ALERT_EVENTS_MAX);
+        a->chain_id = sqlite3_column_int64(stmt, 10);
         n++;
     }
     sqlite3_finalize(stmt);
@@ -455,8 +550,9 @@ static int export_events(storage_t *storage, int64_t before_ms, FILE *f, size_t 
 
 /* Ecrit dans f, en JSON Lines, les alertes anterieures a before_ms. */
 static int export_alerts(storage_t *storage, int64_t before_ms, FILE *f, size_t *written) {
-    static const char *SQL = "SELECT id, rule, timestamp_ms, severity, confidence, event_ids, "
-                             "chain_id FROM alerts WHERE timestamp_ms < ? "
+    static const char *SQL = "SELECT id, rule, mitre, actor, timestamp_ms, last_seen_ms, "
+                             "repeat_count, severity, confidence, event_ids, chain_id FROM "
+                             "alerts WHERE timestamp_ms < ? "
                              "ORDER BY timestamp_ms ASC, id ASC;";
     sqlite3_stmt *stmt = NULL;
     if (sqlite3_prepare_v2(storage->db, SQL, -1, &stmt, NULL) != SQLITE_OK)
@@ -473,11 +569,15 @@ static int export_alerts(storage_t *storage, int64_t before_ms, FILE *f, size_t 
         cJSON_AddStringToObject(o, "kind", "alert");
         cJSON_AddNumberToObject(o, "id", (double)sqlite3_column_int64(stmt, 0));
         cJSON_AddStringToObject(o, "rule", col_text(stmt, 1));
-        cJSON_AddNumberToObject(o, "timestamp_ms", (double)sqlite3_column_int64(stmt, 2));
-        cJSON_AddNumberToObject(o, "severity", sqlite3_column_int(stmt, 3));
-        cJSON_AddNumberToObject(o, "confidence", sqlite3_column_double(stmt, 4));
-        cJSON_AddStringToObject(o, "event_ids", col_text(stmt, 5));
-        cJSON_AddNumberToObject(o, "chain_id", (double)sqlite3_column_int64(stmt, 6));
+        cJSON_AddStringToObject(o, "mitre", col_text(stmt, 2));
+        cJSON_AddStringToObject(o, "actor", col_text(stmt, 3));
+        cJSON_AddNumberToObject(o, "timestamp_ms", (double)sqlite3_column_int64(stmt, 4));
+        cJSON_AddNumberToObject(o, "last_seen_ms", (double)sqlite3_column_int64(stmt, 5));
+        cJSON_AddNumberToObject(o, "repeat_count", sqlite3_column_int(stmt, 6));
+        cJSON_AddNumberToObject(o, "severity", sqlite3_column_int(stmt, 7));
+        cJSON_AddNumberToObject(o, "confidence", sqlite3_column_double(stmt, 8));
+        cJSON_AddStringToObject(o, "event_ids", col_text(stmt, 9));
+        cJSON_AddNumberToObject(o, "chain_id", (double)sqlite3_column_int64(stmt, 10));
 
         char *line = cJSON_PrintUnformatted(o);
         cJSON_Delete(o);

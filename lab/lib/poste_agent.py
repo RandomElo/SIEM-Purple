@@ -95,6 +95,97 @@ def parse_proc_net_tcp(text: str) -> list[Conn]:
     return conns
 
 
+def exec_event_from_datagram(
+    data: bytes, *, host: str, now_ms: int, self_pid: int, user_lookup
+) -> HostEvent | None:
+    """Turns one exec-hook datagram into a ``new_process`` event, or ``None``.
+
+    The hook (``bank/poste_default/exec_hook.c``, loaded via
+    ``/etc/ld.so.preload``) sends one NUL-separated UDP datagram per exec:
+    ``exec\\0pid\\0ppid\\0uid\\0exe\\0cmdline``. It catches commands the
+    polling agent would otherwise miss entirely (see ``contracts/lab.md``),
+    since a process can start and exit faster than the poll interval.
+
+    ``self_pid`` is the agent's own pid: every process in the poste is
+    hooked, including the agent itself, and its own exec is not telemetry.
+    ``user_lookup(uid)`` resolves a username, falling back to the uid as
+    text on any error (unknown uid, no ``pwd`` entry, ...).
+    """
+    fields = data.split(b"\0")
+    if len(fields) != 6 or fields[0] != b"exec":
+        return None
+
+    _, pid_text, ppid_text, uid_text, exe_bytes, cmdline_bytes = fields
+    try:
+        pid = int(pid_text)
+        ppid = int(ppid_text)
+        uid = int(uid_text)
+    except ValueError:
+        return None
+
+    if pid == self_pid:
+        return None
+
+    try:
+        user = user_lookup(uid)
+    except Exception:
+        user = str(uid)
+
+    exe = exe_bytes.decode("utf-8", "replace")
+    cmdline = cmdline_bytes.decode("utf-8", "replace")
+
+    return new_process(
+        timestamp_ms=now_ms, host=host, pid=pid, ppid=ppid, user=user, exe=exe, cmdline=cmdline
+    )
+
+
+def conn_event_from_datagram(data: bytes, *, host: str, now_ms: int) -> HostEvent | None:
+    """Turns one connect()-wrapper datagram into an ``outbound_conn`` event,
+    or ``None``.
+
+    The hook (``bank/poste_default/exec_hook.c``) wraps ``connect()`` and
+    sends one NUL-separated UDP datagram per call, the instant it is made:
+    ``conn\\0pid\\0proc\\0dest_ip\\0dest_port\\0proto``. Reporting the
+    attempt right away, rather than relying on :func:`outbound_events`
+    polling ``/proc/net/tcp`` afterwards, catches connections that poll
+    would miss: refused (nothing listens — a lateral-movement probe) or too
+    short-lived to still show up at the next poll (a sub-second C2 beat).
+    See ``contracts/lab.md``.
+    """
+    fields = data.split(b"\0")
+    if len(fields) != 6 or fields[0] != b"conn":
+        return None
+
+    _, pid_text, proc_bytes, dest_ip_bytes, dest_port_text, proto_bytes = fields
+    try:
+        pid = int(pid_text)
+        dest_port = int(dest_port_text)
+    except ValueError:
+        return None
+
+    return outbound_conn(
+        timestamp_ms=now_ms,
+        host=host,
+        pid=pid,
+        proc=proc_bytes.decode("utf-8", "replace"),
+        dest_ip=dest_ip_bytes.decode("utf-8", "replace"),
+        dest_port=dest_port,
+        proto=proto_bytes.decode("utf-8", "replace"),
+    )
+
+
+def merge_exec_into_snapshot(previous: dict, pid: int, info: dict) -> dict:
+    """Returns a copy of ``previous`` with ``pid`` -> ``info`` added.
+
+    Call this right after emitting an exec-hook event, so the next regular
+    poll's :func:`diff_processes` does not report the same pid as newly
+    appeared a second time.
+    """
+    merged = dict(previous)
+    merged[pid] = info
+    return merged
+
+
 def outbound_events(
     conns: list[Conn], *, host: str, now_ms: int, resolve: dict | None = None
 ) -> list[HostEvent]:

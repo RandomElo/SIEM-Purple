@@ -27,7 +27,11 @@ const event = {
 const alert = {
   id: 7,
   rule: "ssh_bruteforce",
+  mitre: "T1110.001",
+  actor: "203.0.113.5",
   timestamp_ms: 1760440012000,
+  last_seen_ms: 1760440012000,
+  repeat_count: 1,
   severity: "high",
   confidence: 0.9,
   event_ids: [1, 2, 3],

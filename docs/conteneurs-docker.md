@@ -10,7 +10,7 @@ fois par `make lab-shared`. Détail du branchement : [`contracts/lab.md`](../con
 | Service | Rôle | Démarré par |
 |---|---|---|
 | `dev` | Chaîne de build : compilateur, CMake, Unity, clang-format, clang-tidy, ASan/UBSan. Profil `tools`, ne tourne que le temps d'une commande. En `seccomp=unconfined` pour que `make test` puisse lancer les tests sous `setarch -R` (sans ASLR : l'ASan de GCC 12 plante au hasard avec l'entropie ASLR des noyaux récents). | `make build` / `test` / `lint` / `shell` |
-| `siem` | Le SIEM lui-même (détection). Expose l'API sur `127.0.0.1:8080` (machine hôte seulement, l'API n'a pas d'authentification), capture le réseau (`NET_RAW`/`NET_ADMIN`), lit les logs des cibles en lecture seule et la vérité terrain des runs. | `make up`, `./start.sh` |
+| `siem` | Le SIEM lui-même (détection). Expose l'API sur `127.0.0.1:8080` (machine hôte seulement, l'API n'a pas d'authentification), lit les logs des cibles et des capteurs réseau en lecture seule, et la vérité terrain des runs. | `make up`, `./start.sh` |
 | `frontend` | Serveur de dev Vite du dashboard sur `5173`. Avec `VITE_USE_MOCKS=true`, tourne sur des données factices sans le backend. | `make up` |
 
 Volumes et réseau :
@@ -18,15 +18,16 @@ Volumes et réseau :
 | Nom | Rôle |
 |---|---|
 | `siem-data` (`/var/lib/siem`) | Données du SIEM (base, état). |
-| `lab-logs` → `siem-purple-lab-logs` | Logs des cibles, montés en lecture seule sous `/var/log/lab/`. Partagé avec le labo, `external`. |
-| réseau `lab` → `siem-purple-lab` | Réseau isolé partagé avec le labo, pour la capture libpcap. `external`, sans accès Internet. |
+| `lab-logs` → `siem-purple-lab-logs` | Logs des cibles et des capteurs réseau, montés en lecture seule sous `/var/log/lab/`. Partagé avec le labo, `external`. |
 
 ## Côté labo (`lab/docker-compose.yml`)
 
 | Service | Rôle |
 |---|---|
 | `cible-ssh` | Cible SSH (sshd mal configuré). Image choisie par `SSH_BANK_DIR`, défaut `bank/ssh_weak_password`. |
+| `capteur-ssh` | Capteur réseau de `cible-ssh` (`lab/sensor/`) : partage son réseau (`network_mode: service:cible-ssh`), journalise les SYN reçus. |
 | `cible-web` | Cible web (nginx ou image vulnérable). Image choisie par `WEB_BANK_DIR`, défaut `bank/web_dir_listing`. |
+| `capteur-web` | Capteur réseau de `cible-web`, même principe que `capteur-ssh`. |
 | `cible-poste` | Poste Linux observé par l'agent hôte (`bank/poste_default`), télémétrie `new_process` / `outbound_conn`. |
 | `attaquant` | Boîte d'attaque (nmap, hydra, curl…) qui lance les scénarios et écoute les connexions retour. |
 

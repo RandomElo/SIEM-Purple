@@ -15,12 +15,34 @@ services:
     volumes:
       - logs:/var/log/lab
 
+  # Shares cible-ssh's network namespace to journal its incoming SYN probes
+  # (contracts/lab.md, "Capteurs réseau"); redeployed alongside it.
+  capteur-ssh:
+    build: ./sensor
+    network_mode: "service:cible-ssh"
+    cap_add: [NET_RAW]
+    environment:
+      SENSOR_TARGET: cible-ssh
+    volumes:
+      - logs:/var/log/lab
+    depends_on: [cible-ssh]
+
   cible-web:
     build:
       context: ${WEB_BANK_DIR:-./bank/web_dir_listing}
     networks: [lab]
     volumes:
       - logs:/var/log/lab
+
+  capteur-web:
+    build: ./sensor
+    network_mode: "service:cible-web"
+    cap_add: [NET_RAW]
+    environment:
+      SENSOR_TARGET: cible-web
+    volumes:
+      - logs:/var/log/lab
+    depends_on: [cible-web]
 
   # User workstation observed by a host agent (process + outbound-connection
   # telemetry). Its image bundles the lab's Python agent, so the build context

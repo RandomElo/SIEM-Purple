@@ -19,8 +19,17 @@ Toutes les réponses sont en JSON. Les timestamps sont en millisecondes epoch UT
 ## `GET /api/alerts?since=<ms>`
 
 ```json
-[{ "id": 7, "rule": "ssh_bruteforce", "timestamp_ms": 1760440012000, "severity": "high", "confidence": 0.9, "event_ids": [1, 2, 3], "chain_id": null }]
+[{ "id": 7, "rule": "ssh_bruteforce", "mitre": "T1110.001", "actor": "203.0.113.5", "timestamp_ms": 1760440012000, "last_seen_ms": 1760440012000, "repeat_count": 1, "severity": "high", "confidence": 0.9, "event_ids": [1, 2, 3], "chain_id": null }]
 ```
+
+- `mitre` : id MITRE ATT&CK de la technique (`""` si aucun ne lui correspond,
+  par exemple `attack_chain` qui corrèle deux phases).
+- `actor` : l'entité concernée (IP, le plus souvent).
+- `timestamp_ms` : première détection (ce que mesure le scoreur) ;
+  `last_seen_ms` : dernière fois que cette même alerte a été revue.
+- `repeat_count` : nombre de fois où cette alerte a été vue dans sa fenêtre
+  de fusion (30 s) ; une alerte qui se répète met à jour sa ligne au lieu
+  d'en créer une nouvelle.
 
 ## `GET /api/rejected?since=<ms>&limit=<n>`
 

@@ -85,7 +85,8 @@ void test_app_on_event_stores_raised_alert_and_pushes_it_live(void) {
     TEST_ASSERT_EQUAL_size_t(1, fake_stored_alert_count);
     TEST_ASSERT_EQUAL_size_t(1, live_count);
     TEST_ASSERT_EQUAL_STRING("{\"kind\":\"alert\",\"data\":{\"id\":1,\"rule\":\"port_scan\","
-                             "\"timestamp_ms\":1760440000000,\"severity\":\"medium\","
+                             "\"mitre\":\"\",\"actor\":\"\",\"timestamp_ms\":1760440000000,"
+                             "\"last_seen_ms\":0,\"repeat_count\":0,\"severity\":\"medium\","
                              "\"confidence\":0.5,\"event_ids\":[1],\"chain_id\":null}}",
                              live_messages[0]);
 }

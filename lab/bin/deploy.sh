@@ -21,6 +21,22 @@ eval "$(python3 bin/machine_cli.py resolve "$name")"
 # Make sure the shared network/volume exist (created automatically if missing).
 ./bin/ensure_shared.sh
 
+# Redeploys the network sensor for a container run directly with `docker run`
+# (not through compose, which wires capteur-ssh/capteur-web itself): shares
+# $1's network namespace and journals its SYN probes (contracts/lab.md,
+# "Capteurs réseau"). $2 is the service name (cible-ssh/cible-web), used to
+# name the log file the SIEM reads.
+deploy_sensor_for() {
+  local container="$1" service="$2"
+  docker rm -f "${container}-sensor" >/dev/null 2>&1 || true
+  docker build -t siem-purple-lab-sensor ./sensor
+  docker run -d --name "${container}-sensor" \
+    --network "container:${container}" \
+    -v siem-purple-lab-logs:/var/log/lab \
+    -e "SENSOR_TARGET=${service}" \
+    siem-purple-lab-sensor
+}
+
 if [ -n "${MACHINE_IMAGE:-}" ] && [ "$MACHINE_SERVICE" = "cible-web" ]; then
   # Web target from an existing bank (DVWA, Juice Shop, ...): the image logs in
   # its own format and place, so the SIEM can't see it directly. Run it behind
@@ -56,6 +72,7 @@ if [ -n "${MACHINE_IMAGE:-}" ] && [ "$MACHINE_SERVICE" = "cible-web" ]; then
     -e "UPSTREAM_HOST=${MACHINE_SERVICE}-upstream" \
     -e "UPSTREAM_PORT=${MACHINE_PORT:-80}" \
     siem-purple-lab-adapter
+  deploy_sensor_for "lab-${MACHINE_SERVICE}" "$MACHINE_SERVICE"
 elif [ -n "${MACHINE_IMAGE:-}" ]; then
   # Non-web image: run it directly on the lab network, aliased to its service
   # name so the attacker and scenarios reach it as usual.
@@ -64,20 +81,23 @@ elif [ -n "${MACHINE_IMAGE:-}" ]; then
     --network siem-purple-lab --network-alias "$MACHINE_SERVICE" \
     -v siem-purple-lab-logs:/var/log/lab \
     "$MACHINE_IMAGE"
+  deploy_sensor_for "lab-${MACHINE_SERVICE}" "$MACHINE_SERVICE"
 else
   # Machine built from the bank's Dockerfile, through compose.
   case "$MACHINE_SERVICE" in
-    cible-ssh) export SSH_BANK_DIR="$MACHINE_CONTEXT" ;;
-    cible-web) export WEB_BANK_DIR="$MACHINE_CONTEXT" ;;
+    cible-ssh) export SSH_BANK_DIR="$MACHINE_CONTEXT"; sensor="capteur-ssh" ;;
+    cible-web) export WEB_BANK_DIR="$MACHINE_CONTEXT"; sensor="capteur-web" ;;
     # The poste image needs the lab's Python agent, so its build context is the
     # lab root (fixed in docker-compose.yml); a single poste machine for now.
-    cible-poste) : ;;
+    # Not scanned by any scenario today, so it has no network sensor.
+    cible-poste) sensor="" ;;
     *)
       echo "no compose service wired for '$MACHINE_SERVICE' yet" >&2
       exit 1
       ;;
   esac
-  docker compose up -d --build "$MACHINE_SERVICE"
+  # shellcheck disable=SC2086 # $sensor is deliberately word-split (or empty).
+  docker compose up -d --build "$MACHINE_SERVICE" $sensor
 fi
 
 echo "deployed '$MACHINE_NAME' as $MACHINE_SERVICE on siem-purple-lab"

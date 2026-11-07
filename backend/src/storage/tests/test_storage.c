@@ -67,6 +67,8 @@ void test_stored_event_can_be_read_back(void) {
 static alert_t sample_alert(void) {
     alert_t a = {0};
     strcpy(a.rule, "ssh_bruteforce");
+    strcpy(a.mitre, "T1110.001");
+    strcpy(a.actor, "203.0.113.5");
     a.timestamp_ms = 1700000005000;
     a.severity = SEVERITY_HIGH;
     a.confidence = 0.5;
@@ -96,6 +98,10 @@ void test_stored_alert_can_be_read_back(void) {
     TEST_ASSERT_EQUAL_INT(0, storage_list_alerts(st, 0, 10, &list, &count));
     TEST_ASSERT_EQUAL_INT(1, (int)count);
     TEST_ASSERT_EQUAL_STRING("ssh_bruteforce", list[0].rule);
+    TEST_ASSERT_EQUAL_STRING("T1110.001", list[0].mitre);
+    TEST_ASSERT_EQUAL_STRING("203.0.113.5", list[0].actor);
+    TEST_ASSERT_EQUAL_INT64(1700000005000, list[0].last_seen_ms);
+    TEST_ASSERT_EQUAL_INT(1, list[0].repeat_count);
     TEST_ASSERT_EQUAL_INT(SEVERITY_HIGH, list[0].severity);
     TEST_ASSERT_TRUE(list[0].confidence > 0.49 && list[0].confidence < 0.51);
     TEST_ASSERT_EQUAL_INT(3, (int)list[0].event_count);
@@ -104,6 +110,60 @@ void test_stored_alert_can_be_read_back(void) {
     TEST_ASSERT_EQUAL_INT64(33, list[0].event_ids[2]);
     TEST_ASSERT_TRUE(list[0].id > 0);
 
+    storage_free_list(list);
+}
+
+void test_repeated_alert_for_the_same_rule_and_actor_merges_instead_of_duplicating(void) {
+    alert_t a = sample_alert();
+    a.timestamp_ms = 1000;
+    storage_add_alert(st, &a, NULL);
+
+    alert_t b = sample_alert();
+    b.timestamp_ms = 5000; /* dans la fenetre de fusion */
+    b.event_ids[0] = 44;
+    b.event_count = 1;
+    storage_add_alert(st, &b, NULL);
+
+    alert_t *list = NULL;
+    size_t count = 0;
+    TEST_ASSERT_EQUAL_INT(0, storage_list_alerts(st, 0, 10, &list, &count));
+    TEST_ASSERT_EQUAL_INT(1, (int)count);                /* une seule ligne, pas deux */
+    TEST_ASSERT_EQUAL_INT64(1000, list[0].timestamp_ms); /* premiere vue inchangee */
+    TEST_ASSERT_EQUAL_INT64(5000, list[0].last_seen_ms); /* derniere vue mise a jour */
+    TEST_ASSERT_EQUAL_INT(2, list[0].repeat_count);
+    storage_free_list(list);
+}
+
+void test_repeated_alert_long_after_the_merge_window_opens_a_new_one(void) {
+    alert_t a = sample_alert();
+    a.timestamp_ms = 1000;
+    storage_add_alert(st, &a, NULL);
+
+    alert_t b = sample_alert();
+    b.timestamp_ms = 1000 + 600000; /* loin apres la fenetre de fusion */
+    storage_add_alert(st, &b, NULL);
+
+    alert_t *list = NULL;
+    size_t count = 0;
+    TEST_ASSERT_EQUAL_INT(0, storage_list_alerts(st, 0, 10, &list, &count));
+    TEST_ASSERT_EQUAL_INT(2, (int)count);
+    storage_free_list(list);
+}
+
+void test_repeated_alert_for_a_different_actor_opens_a_new_one(void) {
+    alert_t a = sample_alert();
+    a.timestamp_ms = 1000;
+    storage_add_alert(st, &a, NULL);
+
+    alert_t b = sample_alert();
+    strcpy(b.actor, "203.0.113.6");
+    b.timestamp_ms = 1500;
+    storage_add_alert(st, &b, NULL);
+
+    alert_t *list = NULL;
+    size_t count = 0;
+    TEST_ASSERT_EQUAL_INT(0, storage_list_alerts(st, 0, 10, &list, &count));
+    TEST_ASSERT_EQUAL_INT(2, (int)count);
     storage_free_list(list);
 }
 
@@ -220,6 +280,9 @@ int main(void) {
     RUN_TEST(test_stored_event_can_be_read_back);
     RUN_TEST(test_add_alert_assigns_positive_id);
     RUN_TEST(test_stored_alert_can_be_read_back);
+    RUN_TEST(test_repeated_alert_for_the_same_rule_and_actor_merges_instead_of_duplicating);
+    RUN_TEST(test_repeated_alert_long_after_the_merge_window_opens_a_new_one);
+    RUN_TEST(test_repeated_alert_for_a_different_actor_opens_a_new_one);
     RUN_TEST(test_add_rejected_assigns_positive_id);
     RUN_TEST(test_stored_rejected_can_be_read_back);
     RUN_TEST(test_archive_exports_and_purges);

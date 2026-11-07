@@ -273,7 +273,7 @@ de leur côté, en TDD, et une CI vérifie tout à chaque push.
 
 Plateforme : **Linux** (télémétrie via `/proc`, journald, `auth.log`).
 
-Backend en C11 (CMake, libpcap, `epoll`, SQLite, cJSON, mongoose pour
+Backend en C11 (CMake, `epoll`, SQLite, cJSON, mongoose pour
 l'API REST + WebSocket), frontend Vite + React + TypeScript + Tailwind +
 Recharts. Tests en Unity (C) et Vitest (front), qualité par clang-format,
 clang-tidy, ASan/UBSan et une CI GitHub Actions. Le détail de chaque brique

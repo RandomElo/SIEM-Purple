@@ -102,7 +102,9 @@ void test_api_handle_alerts_returns_stored_alerts(void) {
     TEST_ASSERT_EQUAL_INT(0, api_handle_alerts(NULL, "since=10", &response));
     TEST_ASSERT_EQUAL_INT(200, response.status);
     TEST_ASSERT_EQUAL_INT64(10, fake_last_since_ms);
-    TEST_ASSERT_EQUAL_STRING("[{\"id\":7,\"rule\":\"port_scan\",\"timestamp_ms\":1760440012000,"
+    TEST_ASSERT_EQUAL_STRING("[{\"id\":7,\"rule\":\"port_scan\",\"mitre\":\"\",\"actor\":\"\","
+                             "\"timestamp_ms\":1760440012000,\"last_seen_ms\":0,"
+                             "\"repeat_count\":0,"
                              "\"severity\":\"medium\",\"confidence\":0.5,\"event_ids\":[],"
                              "\"chain_id\":null}]",
                              response.body);

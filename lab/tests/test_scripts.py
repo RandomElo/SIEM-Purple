@@ -21,6 +21,15 @@ class TestSshTargetConfig(unittest.TestCase):
             self.assertIn("MaxStartups", dockerfile, name)
             self.assertIn("nodelay", dockerfile, name)
 
+    def test_targets_make_auth_log_readable_by_the_siem(self):
+        # rsyslog's default is root:adm, mode 0640: the SIEM container (a
+        # non-root, non-adm user) could not open auth.log at all. The
+        # entrypoint must force a world-readable mode before writing it.
+        for name in SSH_TARGETS:
+            entrypoint = (LAB_DIR / "bank" / name / "entrypoint.sh").read_text(encoding="utf-8")
+            self.assertIn("FileCreateMode", entrypoint, name)
+            self.assertIn("0644", entrypoint, name)
+
 
 class TestEnsureShared(unittest.TestCase):
     def test_creates_network_and_volume_when_missing(self):
@@ -47,6 +56,16 @@ class TestDeploy(unittest.TestCase):
             calls = sh.calls()
             self.assertIn("vulnerables/web-dvwa", calls)
             self.assertIn("--network-alias cible-web", calls)
+
+    def test_image_machine_also_gets_a_network_sensor(self):
+        # contracts/lab.md, "Capteurs réseau": whichever container answers as
+        # cible-web (the adapter, here) gets a sensor sharing its network.
+        with ShimEnv() as sh:
+            r = sh.run("./bin/deploy.sh", "web_dvwa")
+            self.assertEqual(r.returncode, 0, r.stderr)
+            calls = sh.calls()
+            self.assertIn("--network container:lab-cible-web", calls)
+            self.assertIn("SENSOR_TARGET=cible-web", calls)
 
     def test_web_image_machine_is_fronted_by_the_log_adapter(self):
         with ShimEnv() as sh:
@@ -78,7 +97,8 @@ class TestDeploy(unittest.TestCase):
         with ShimEnv() as sh:
             r = sh.run("./bin/deploy.sh", "ssh_weak_password")
             self.assertEqual(r.returncode, 0, r.stderr)
-            self.assertIn("compose up -d --build cible-ssh", sh.calls())
+            # Its network sensor (capteur-ssh) comes up alongside it.
+            self.assertIn("compose up -d --build cible-ssh capteur-ssh", sh.calls())
 
     def test_poste_machine_goes_through_compose(self):
         with ShimEnv() as sh:

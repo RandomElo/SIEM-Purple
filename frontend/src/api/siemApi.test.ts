@@ -31,7 +31,11 @@ class FakeWebSocket {
 const alert: Alert = {
   id: 8,
   rule: "port_scan",
+  mitre: "T1046",
+  actor: "203.0.113.9",
   timestamp_ms: 1760440020000,
+  last_seen_ms: 1760440020000,
+  repeat_count: 1,
   severity: "medium",
   confidence: 0.6,
   event_ids: [4],

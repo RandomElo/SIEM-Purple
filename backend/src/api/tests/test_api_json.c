@@ -72,7 +72,11 @@ static alert_t make_alert(void) {
     alert_t alert = {0};
     alert.id = 7;
     strcpy(alert.rule, "ssh_bruteforce");
+    strcpy(alert.mitre, "T1110.001");
+    strcpy(alert.actor, "203.0.113.5");
     alert.timestamp_ms = 1760440012000;
+    alert.last_seen_ms = 1760440012000;
+    alert.repeat_count = 1;
     alert.severity = SEVERITY_HIGH;
     alert.confidence = 0.9;
     alert.event_ids[0] = 1;
@@ -87,7 +91,9 @@ void test_api_alert_to_json_writes_unchained_alert_with_null_chain(void) {
     cJSON *json = NULL;
 
     TEST_ASSERT_EQUAL_INT(0, api_alert_to_json(&alert, &json));
-    assert_json("{\"id\":7,\"rule\":\"ssh_bruteforce\",\"timestamp_ms\":1760440012000,"
+    assert_json("{\"id\":7,\"rule\":\"ssh_bruteforce\",\"mitre\":\"T1110.001\","
+                "\"actor\":\"203.0.113.5\",\"timestamp_ms\":1760440012000,"
+                "\"last_seen_ms\":1760440012000,\"repeat_count\":1,"
                 "\"severity\":\"high\",\"confidence\":0.9,\"event_ids\":[1,2,3],"
                 "\"chain_id\":null}",
                 json);
@@ -154,7 +160,9 @@ void test_api_live_alert_to_json_wraps_alert_in_live_message(void) {
 
     TEST_ASSERT_EQUAL_INT(0, api_live_alert_to_json(&alert, &json));
     assert_json("{\"kind\":\"alert\",\"data\":{\"id\":7,\"rule\":\"ssh_bruteforce\","
-                "\"timestamp_ms\":1760440012000,\"severity\":\"high\",\"confidence\":0.9,"
+                "\"mitre\":\"T1110.001\",\"actor\":\"203.0.113.5\","
+                "\"timestamp_ms\":1760440012000,\"last_seen_ms\":1760440012000,"
+                "\"repeat_count\":1,\"severity\":\"high\",\"confidence\":0.9,"
                 "\"event_ids\":[1,2,3],\"chain_id\":null}}",
                 json);
     cJSON_Delete(json);
