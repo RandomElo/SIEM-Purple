@@ -10,7 +10,7 @@
 #include "siem/detection.h"
 
 /* --- Capture des alertes levees par le moteur --- */
-#define MAX_CAPTURED 16
+#define MAX_CAPTURED 256
 static alert_t captured[MAX_CAPTURED];
 static size_t captured_count;
 
@@ -89,7 +89,7 @@ void test_slow_attempts_no_alert(void) {
 
 static event_t auth_fail_user(const char *ip, const char *user, int64_t ts_ms, int64_t id) {
     event_t e = auth_fail(ip, ts_ms, id);
-    snprintf(e.details_json, sizeof(e.details_json), "{\"user\":\"%s\"}", user);
+    strcpy(e.user_name, user);
     return e;
 }
 
@@ -194,6 +194,42 @@ void test_same_port_repeated_no_alert(void) {
         detection_process_event(eng, &e);
     }
     TEST_ASSERT_EQUAL_INT(0, count_rule("port_scan"));
+}
+
+static event_t service_response(const char *ip, const char *target, int64_t ts_ms, int64_t id) {
+    event_t e = {0};
+    e.id = id;
+    e.timestamp_ms = ts_ms;
+    e.source = SOURCE_NETWORK;
+    e.type = EVENT_SERVICE_RESPONSE;
+    strcpy(e.actor, ip);
+    strcpy(e.target, target);
+    e.severity = SEVERITY_INFO;
+    strcpy(e.raw, "PSH response");
+    strcpy(e.details_json, "{}");
+    return e;
+}
+
+/* --- service_version_scan : connexion menee a bien (PSH) juste apres un scan --- */
+
+void test_service_response_soon_after_a_scan_raises_service_version_scan(void) {
+    for (int i = 0; i < 10; i++) {
+        char target[64];
+        snprintf(target, sizeof(target), "cible-ssh:%d", 20 + i);
+        event_t e = port_probe("203.0.113.9", target, 1000 + (int64_t)i * 200, i + 1);
+        detection_process_event(eng, &e);
+    }
+    TEST_ASSERT_EQUAL_INT(1, count_rule("port_scan"));
+
+    event_t r = service_response("203.0.113.9", "cible-ssh:22", 5000, 100);
+    detection_process_event(eng, &r);
+    TEST_ASSERT_EQUAL_INT(1, count_rule("service_version_scan"));
+}
+
+void test_service_response_without_a_recent_scan_raises_nothing(void) {
+    event_t r = service_response("203.0.113.9", "cible-ssh:22", 1000, 1);
+    detection_process_event(eng, &r);
+    TEST_ASSERT_EQUAL_INT(0, count_rule("service_version_scan"));
 }
 
 /* 10 ports distincts mais 1 par minute -> trop etales, pas d'alerte. */
@@ -333,7 +369,8 @@ static event_t http_post_with_body(const char *ip, const char *path, const char 
     e.severity = SEVERITY_INFO;
     strcpy(e.raw, "POST");
     snprintf(e.details_json, sizeof(e.details_json),
-             "{\"method\":\"POST\",\"status\":200,\"size\":10,\"body\":\"%s\"}", body);
+             "{\"method\":\"POST\",\"status\":200,\"size\":10}");
+    strcpy(e.http_body, body);
     return e;
 }
 
@@ -589,6 +626,31 @@ void test_few_distinct_paths_no_web_scan_alert(void) {
     TEST_ASSERT_EQUAL_INT(0, count_rule("web_scan"));
 }
 
+/* --- dir_enum : volume bien plus eleve que web_scan (wordlist complet) --- */
+
+void test_dir_enum_raises_one_alert_on_a_large_distinct_path_burst(void) {
+    for (int i = 0; i < 110; i++) {
+        char path[32];
+        snprintf(path, sizeof(path), "/word%d", i);
+        event_t e = http_request("203.0.113.9", path, 1000 + (int64_t)i * 10, i + 1);
+        detection_process_event(eng, &e);
+    }
+    TEST_ASSERT_EQUAL_INT(1, count_rule("dir_enum"));
+}
+
+void test_web_scan_sized_burst_does_not_raise_dir_enum(void) {
+    /* web_scan.sh ne probe qu'une liste fixe d'une bonne 70aine de chemins :
+     * pas assez pour etre confondu avec un dictionnaire gobuster complet. */
+    for (int i = 0; i < 75; i++) {
+        char path[32];
+        snprintf(path, sizeof(path), "/known%d", i);
+        event_t e = http_request("203.0.113.9", path, 1000 + (int64_t)i * 10, i + 1);
+        detection_process_event(eng, &e);
+    }
+    TEST_ASSERT_EQUAL_INT(0, count_rule("dir_enum"));
+    TEST_ASSERT_TRUE(count_rule("web_scan") > 0);
+}
+
 /* --- http_login_bruteforce : beaucoup de POST sur le meme chemin --- */
 
 static event_t http_post(const char *ip, const char *path, int64_t ts_ms, int64_t id) {
@@ -654,8 +716,8 @@ static event_t new_process_with_exe(const char *host, const char *exe, const cha
     strcpy(e.target, exe);
     e.severity = SEVERITY_INFO;
     strcpy(e.raw, cmdline);
-    snprintf(e.details_json, sizeof(e.details_json), "{\"exe\":\"%s\",\"cmdline\":\"%s\"}", exe,
-             cmdline);
+    snprintf(e.details_json, sizeof(e.details_json), "{\"cmdline\":\"%s\"}", cmdline);
+    strcpy(e.process_executable, exe);
     return e;
 }
 
@@ -833,6 +895,41 @@ void test_risk_decays_so_alerts_far_apart_do_not_combine(void) {
     TEST_ASSERT_EQUAL_INT(0, count_rule("risk_incident"));
 }
 
+/* --- Regles de signature chargees depuis des fichiers JSON (pas de C a
+ * ecrire pour en ajouter une) --- */
+
+static void write_file(const char *path, const char *content) {
+    FILE *f = fopen(path, "w");
+    TEST_ASSERT_NOT_NULL(f);
+    fputs(content, f);
+    fclose(f);
+}
+
+void test_detection_load_rules_overrides_web_path_signatures(void) {
+    char dir[] = "/tmp/siem_rules_XXXXXX";
+    TEST_ASSERT_NOT_NULL(mkdtemp(dir));
+
+    char path[300];
+    snprintf(path, sizeof(path), "%s/web_path.json", dir);
+    write_file(path, "[{\"rule\": \"custom_marker\", \"severity\": \"high\", \"confidence\": 0.9, "
+                     "\"any_of\": [\"xmarkerx\"]}]");
+
+    TEST_ASSERT_EQUAL_INT(0, detection_load_rules(eng, dir));
+
+    event_t e = http_request("203.0.113.9", "/path?x=xmarkerx", 1000, 1);
+    detection_process_event(eng, &e);
+    TEST_ASSERT_EQUAL_INT(1, count_rule("custom_marker"));
+}
+
+void test_detection_load_rules_ignores_a_missing_directory(void) {
+    /* Pas de fichiers -> les tables integrees restent en place. */
+    TEST_ASSERT_EQUAL_INT(0, detection_load_rules(eng, "/tmp/siem_rules_does_not_exist"));
+
+    event_t e = http_request("203.0.113.9", "/search?q=%3Cscript%3E", 1000, 1);
+    detection_process_event(eng, &e);
+    TEST_ASSERT_EQUAL_INT(1, count_rule("xss_reflected"));
+}
+
 int main(void) {
     UNITY_BEGIN();
     RUN_TEST(test_bruteforce_raises_one_alert);
@@ -842,6 +939,8 @@ int main(void) {
     RUN_TEST(test_table_full_of_stale_ips_still_tracks_a_fresh_one);
     RUN_TEST(test_portscan_raises_one_alert);
     RUN_TEST(test_same_port_repeated_no_alert);
+    RUN_TEST(test_service_response_soon_after_a_scan_raises_service_version_scan);
+    RUN_TEST(test_service_response_without_a_recent_scan_raises_nothing);
     RUN_TEST(test_portscan_slow_no_alert);
     RUN_TEST(test_scan_then_bruteforce_is_chained);
     RUN_TEST(test_bruteforce_without_scan_no_chain);
@@ -883,6 +982,8 @@ int main(void) {
     RUN_TEST(test_api_enum_payload_raises_alert);
     RUN_TEST(test_web_scan_raises_one_alert);
     RUN_TEST(test_few_distinct_paths_no_web_scan_alert);
+    RUN_TEST(test_dir_enum_raises_one_alert_on_a_large_distinct_path_burst);
+    RUN_TEST(test_web_scan_sized_burst_does_not_raise_dir_enum);
     RUN_TEST(test_http_login_bruteforce_raises_one_alert);
     RUN_TEST(test_few_login_posts_no_bruteforce_alert);
     RUN_TEST(test_first_execution_of_a_binary_raises_new_process_seen);
@@ -906,5 +1007,7 @@ int main(void) {
     RUN_TEST(test_two_high_severity_alerts_from_the_same_ip_raise_a_risk_incident);
     RUN_TEST(test_a_single_alert_never_raises_a_risk_incident_on_its_own);
     RUN_TEST(test_risk_decays_so_alerts_far_apart_do_not_combine);
+    RUN_TEST(test_detection_load_rules_overrides_web_path_signatures);
+    RUN_TEST(test_detection_load_rules_ignores_a_missing_directory);
     return UNITY_END();
 }

@@ -145,6 +145,10 @@ static int build_auth_event(const char *line, const char *message, event_type_t 
         return set_reason(reason, reason_size, "auth.log details are too long");
     }
 
+    if (copy_string(out_event->user_name, sizeof(out_event->user_name), user) != 0) {
+        return set_reason(reason, reason_size, "auth.log user is too long");
+    }
+
     return 0;
 }
 

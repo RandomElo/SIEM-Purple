@@ -1687,3 +1687,81 @@
   contrat API et le refactor du moteur après coup, pas avant — fait sur
   autorisation explicite d'Eloi, à leur signaler quand même au prochain
   point d'équipe.
+
+## 2026-11-08 : les deux dernières limites réelles + la refonte Opus, en entier (domaines B/A, autorisation explicite d'Eloi)
+
+- Demande (Eloi) : corriger les deux "limites réelles" encore non résolues
+  (`service_version_scan` vs `port_scan`, `dir_enum` vs `web_scan`) et
+  développer en entier la refonte la plus structurante de la revue Opus
+  (règles en données + schéma d'événement typé façon ECS), sans attendre
+  l'accord de Thomas/Farah.
+- `service_version_scan` (domaines A+B) : le capteur réseau capture
+  maintenant aussi les paquets sortants avec données (`-Q out`,
+  `tcp[tcpflags] & tcp-push != 0`, deux `tcpdump` au lieu d'un dans
+  `lab/sensor/entrypoint.sh`) — une connexion menée à bien, ce qu'un simple
+  scan de ports (`-sS`, jamais complété) ne fait jamais. Nouveau type
+  d'événement `EVENT_SERVICE_RESPONSE` (`event.h`), nouveau parser
+  `parser_tcpdump_data.c` (+ tests), collecteur réseau qui essaie les deux
+  parsers. Nouvelle règle `rule_service_response` : si un `port_scan` a
+  alerté récemment pour cette IP (réutilise la mémoire d'`attack_chain`) et
+  qu'une connexion aboutit, alerte `service_version_scan`. Vérifié en vrai :
+  un vrai `nmap -sV` déclenche bien les deux alertes séparément, un
+  `nmap -sS` seul n'en déclenche qu'une.
+- `dir_enum` (domaine B) : un second compteur de chemins distincts par IP,
+  fenêtre et seuil plus larges (15 s, 100 chemins) que `web_scan` (10 s, 8),
+  choisi entre la taille de la liste fixe de `web_scan.sh` (~75) et celle
+  d'un dictionnaire gobuster courant (~200+). Tourne à côté de `web_scan`
+  sans le remplacer. Vérifié en vrai : gobuster (213 mots) déclenche
+  `dir_enum`, `web_scan.sh` (75 chemins) ne le déclenche jamais.
+- Règles de signature en données (`detection_load_rules`, domaine B) : les
+  21 règles "un seul événement, un motif connu" (déjà en table depuis la
+  tâche précédente) peuvent maintenant être remplacées, table par table,
+  par un fichier JSON lu au démarrage (`SIEM_RULES_DIR`, défaut
+  `/etc/siem/rules`, fichiers livrés dans `backend/rules/`, copiés dans
+  l'image par le Dockerfile). Un fichier absent ou invalide laisse la table
+  intégrée en place. Format et exemples dans
+  `backend/src/detection/CLAUDE.md`. Vérifié en vrai : les 4 tables
+  chargées depuis les fichiers livrés produisent exactement les mêmes
+  alertes qu'avant (cmd_injection, xss_reflected, file_upload_webshell,
+  lateral_movement, credential_access).
+- Schéma d'événement typé façon ECS (domaines A+B) : `event_t` gagne trois
+  champs typés (`user_name`, `process_executable`, `http_body`, noms repris
+  d'Elastic Common Schema), remplissis par les parsers concernés
+  (`parser_auth_log.c`, `parser_agent_json.c`, `parser_access_log.c`) à la
+  place d'une extraction de sous-chaîne JSON faite à la main dans
+  `detection.c` (`extract_json_field`/`extract_user`, supprimées, plus
+  utilisées). Portée volontairement limitée aux 3 champs que la détection
+  lisait déjà de cette façon fragile — pas une migration complète du
+  schéma (actor/target restent génériques pour tout le reste), pour rester
+  sur un changement sûr plutôt qu'une réécriture non éprouvée. Effet de
+  bord positif : corrige au passage un bug subtil où `http_body` lu depuis
+  `details_json` portait un double échappement (`\\x22` au lieu de `\x22`)
+  qui a fait rater `file_upload_webshell` une fois en vérifiant en vrai.
+  Vérifié en vrai : `ssh_root_bruteforce`/`ssh_user_enum` (user_name),
+  `host_recon`/`credential_access` (process_executable), `sqli_login`
+  (http_body) fonctionnent identiquement après la migration.
+- Fichiers : `lab/sensor/entrypoint.sh`, `lab/tests/test_sensor_compose.py`,
+  `contracts/lab.md`, `backend/include/siem/event.h`,
+  `backend/include/siem/detection.h`, `backend/src/parsers/parser_tcpdump_data.{c,h}`
+  (+ tests), `backend/src/parsers/parser_auth_log.c`,
+  `backend/src/parsers/parser_agent_json.c`,
+  `backend/src/parsers/parser_access_log.c` (+ tests des trois),
+  `backend/src/parsers/CMakeLists.txt`, `backend/src/collectors/collector_network_log.c`
+  (+ test), `backend/src/detection/detection.c` (+ tests),
+  `backend/src/detection/CMakeLists.txt`, `backend/src/detection/CLAUDE.md`,
+  `backend/src/app/app_config.{c,h}`, `backend/src/app/app_run.c`,
+  `backend/src/app/tests/fakes.{c,h}`, `backend/src/app/tests/test_app_config.c`,
+  `backend/src/app/tests/test_app_run.c`, `backend/src/app/CLAUDE.md`,
+  `backend/Dockerfile`, `backend/rules/*.json` (nouveaux),
+  `~/demo-claude/SIEM-Purple/recap-session.html`, `log_agent/eloi.md`.
+- Décisions : `detection_load_rules` remplace une table entière plutôt que
+  de fusionner avec l'intégrée (plus simple à raisonner, comme un vrai
+  fichier de règles Sigma) ; migration ECS limitée à 3 champs plutôt que
+  tout `actor`/`target` (risque de casse trop grand pour une seule tâche,
+  pas fait) ; `service_version_scan` réutilise la mémoire de corrélation
+  d'`attack_chain` (`last_scan_alert_ms`) plutôt qu'un nouvel état dédié.
+- À faire / à signaler : la refonte complète du schéma ECS (actor/target
+  typés pour de vrai, partout) reste à faire si l'équipe la veut — gros
+  chantier à décider à trois, pas glissé ici. `backend/rules/*.json` et
+  `SIEM_RULES_DIR` sont un changement de contrat (nouvelle variable d'env,
+  nouveau fichier de config) : à signaler à Thomas/Farah comme le reste.

@@ -25,6 +25,7 @@ void test_parser_parse_auth_log_parses_failed_password(void) {
     TEST_ASSERT_EQUAL_STRING("ssh:38756", event.target);
     TEST_ASSERT_EQUAL_STRING(line, event.raw);
     TEST_ASSERT_NOT_NULL(strstr(event.details_json, "\"user\":\"admin\""));
+    TEST_ASSERT_EQUAL_STRING("admin", event.user_name);
 }
 
 void test_parser_parse_auth_log_parses_failed_password_invalid_user(void) {

@@ -196,6 +196,10 @@ int parser_parse_access_log(const char *line, event_t *out_event, char *reason,
         return set_reason(reason, reason_size, "access.log target is too long");
     }
 
+    if (copy_string(out_event->http_body, sizeof(out_event->http_body), body) != 0) {
+        return set_reason(reason, reason_size, "access.log body is too long");
+    }
+
     char escaped_body[ACCESS_LOG_BODY_MAX];
     json_escape_into(escaped_body, sizeof(escaped_body), body);
 

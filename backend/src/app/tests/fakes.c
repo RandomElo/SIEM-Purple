@@ -2,6 +2,7 @@
  * detection raises one alert for every port_scan event. */
 #include "fakes.h"
 
+#include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
 
@@ -13,6 +14,7 @@ rejected_line_t fake_stored_rejected[FAKES_MAX];
 size_t fake_stored_rejected_count;
 event_t fake_detected_events[FAKES_MAX];
 size_t fake_detected_event_count;
+char fake_loaded_rules_dir[256];
 size_t fake_scored_alert_count;
 const char *fake_scored_path;
 int fake_scorer_fails;
@@ -36,6 +38,7 @@ void fakes_reset(void) {
     fake_stored_rejected_count = 0;
     fake_reject_cb = NULL;
     fake_detected_event_count = 0;
+    fake_loaded_rules_dir[0] = '\0';
     fake_scored_alert_count = 0;
     fake_scored_path = NULL;
     fake_scorer_fails = 0;
@@ -157,6 +160,15 @@ detection_engine_t *detection_create(detection_alert_cb on_alert, void *ctx) {
 
 void detection_destroy(detection_engine_t *engine) {
     free(engine);
+}
+
+int detection_load_rules(detection_engine_t *engine, const char *rules_dir) {
+    (void)engine;
+    if (rules_dir == NULL) {
+        return -1;
+    }
+    (void)snprintf(fake_loaded_rules_dir, sizeof(fake_loaded_rules_dir), "%s", rules_dir);
+    return 0;
 }
 
 int detection_process_event(detection_engine_t *engine, const event_t *event) {

@@ -28,6 +28,8 @@ static const char *type_name(event_type_t type) {
         return "outbound_conn";
     case EVENT_HTTP_REQUEST:
         return "http_request";
+    case EVENT_SERVICE_RESPONSE:
+        return "service_response";
     }
     return NULL;
 }

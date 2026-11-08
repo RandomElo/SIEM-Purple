@@ -1,0 +1,44 @@
+[
+  {
+    "rule": "host_recon",
+    "severity": "low",
+    "confidence": 0.6,
+    "any_of": ["uname -a"]
+  },
+  {
+    "rule": "network_discovery",
+    "severity": "low",
+    "confidence": 0.6,
+    "any_of": ["ss -tunap", "ip neigh"]
+  },
+  {
+    "rule": "credential_access",
+    "severity": "high",
+    "confidence": 0.7,
+    "any_of": ["/etc/shadow", "id_rsa"]
+  },
+  {
+    "rule": "privilege_escalation",
+    "severity": "high",
+    "confidence": 0.7,
+    "any_of": ["-perm -4000", "/etc/sudoers"]
+  },
+  {
+    "rule": "defense_evasion",
+    "severity": "medium",
+    "confidence": 0.6,
+    "any_of": ["shred", "truncate -s 0"]
+  },
+  {
+    "rule": "suspicious_download",
+    "severity": "medium",
+    "confidence": 0.7,
+    "any_of": ["stage2.sh"]
+  },
+  {
+    "rule": "persistence_cron",
+    "severity": "high",
+    "confidence": 0.7,
+    "any_of": ["crontab -"]
+  }
+]

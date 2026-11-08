@@ -13,8 +13,11 @@
  */
 #include "siem/detection.h"
 
+#include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
+
+#include <cjson/cJSON.h>
 
 /* Brute force SSH */
 #define BF_WINDOW_MS 30000 /* 30 s */
@@ -33,6 +36,18 @@
 #define WS_WINDOW_MS 10000 /* 10 s */
 #define WS_THRESHOLD 8     /* 8 chemins distincts -> alerte */
 #define WS_MAX 16          /* chemins gardes par IP (>= seuil) */
+
+/* dir_enum (enumeration par dictionnaire, gobuster) : meme signal que
+ * web_scan (beaucoup de chemins distincts, vite), mais un vrai dictionnaire
+ * en couvre bien plus qu'une liste de chemins connus a la main. Seuil entre
+ * la taille de la liste fixe de web_scan.sh (~75) et celle d'un dictionnaire
+ * gobuster courant (~200+) : pas un hasard, choisi pour les separer sans se
+ * recouper. Tourne a cote de web_scan (qui continue de s'armer a 8), sans
+ * le remplacer : web_scan reste la detection rapide, dir_enum confirme le
+ * volume si le burst continue. */
+#define DIR_WINDOW_MS 15000 /* 15 s */
+#define DIR_THRESHOLD 100   /* 100 chemins distincts -> alerte */
+#define DIR_MAX 150         /* chemins gardes par IP (>= seuil) */
 
 /* Brute force HTTP (repetitions sur le meme chemin) */
 #define HB_WINDOW_MS 10000 /* 10 s */
@@ -58,6 +73,24 @@
 #define RISK_IDS_MAX 16
 
 #define SEEN_MAX 64 /* binaires/destinations distincts gardes en memoire par hote */
+
+/* Une regle de signature declarative : "si `field` contient (ou se termine
+ * par) un des motifs `any_of`, et contient `require` s'il est pose, alors
+ * `rule`". Ajouter une regle de ce type n'est plus une ligne de C a ecrire
+ * et a tester a la main, juste une entree dans une table (en dur ou chargee
+ * d'un fichier JSON par detection_load_rules, plus bas) : le pas vers des
+ * regles en donnees que suggerait la revue du moteur, applique aux regles a
+ * un seul evenement (les regles a fenetre glissante - brute force, scans...
+ * - restent du code : elles portent un etat qu'une simple table ne
+ * representerait pas). */
+typedef struct {
+    const char *rule;
+    event_severity_t severity;
+    double confidence;
+    int match_suffix;      /* 0 = sous-chaine (contains_ci), 1 = suffixe (ends_with) */
+    const char *require;   /* condition supplementaire (ET), sur le meme champ, ou NULL */
+    const char *any_of[8]; /* declencheurs (OU) ; NULL termine la liste */
+} signature_rule_t;
 
 /* Ce qu'on retient pour une IP. */
 struct ip_tracker {
@@ -86,6 +119,12 @@ struct ip_tracker {
     int64_t ws_ids[WS_MAX];
     char ws_targets[WS_MAX][EVENT_FIELD_MAX];
     size_t ws_count;
+
+    /* dir_enum : meme principe que web_scan, fenetre et seuil plus larges */
+    int64_t dir_times[DIR_MAX];
+    int64_t dir_ids[DIR_MAX];
+    char dir_targets[DIR_MAX][EVENT_FIELD_MAX];
+    size_t dir_count;
 
     /* brute force HTTP : repetitions sur le meme chemin (horodatage + id) */
     int64_t hb_times[HB_MAX];
@@ -123,12 +162,29 @@ struct ip_tracker {
     size_t seen_dest_count;
 };
 
+#define SIGNATURE_RULES_MAX 32 /* regles par table, integrees ou chargees d'un fichier */
+#define RULE_ARENA_SIZE 8192   /* texte des regles chargees d'un fichier (detection_load_rules) */
+
 struct detection_engine {
     detection_alert_cb on_alert;
     void *ctx;
     struct ip_tracker ips[MAX_TRACKED_IPS];
     size_t ip_count;
     int64_t next_chain_id; /* identifiant de chaine, toujours > 0 */
+
+    /* Regles de signature : les tables integrees par defaut (voir plus bas),
+     * qu'un appel a detection_load_rules() peut remplacer, table par table,
+     * par le contenu d'un fichier JSON - sans recompiler. */
+    signature_rule_t web_path_rules[SIGNATURE_RULES_MAX];
+    size_t web_path_rule_count;
+    signature_rule_t web_body_rules[SIGNATURE_RULES_MAX];
+    size_t web_body_rule_count;
+    signature_rule_t agent_process_rules[SIGNATURE_RULES_MAX];
+    size_t agent_process_rule_count;
+    signature_rule_t agent_conn_rules[SIGNATURE_RULES_MAX];
+    size_t agent_conn_rule_count;
+    char rule_arena[RULE_ARENA_SIZE]; /* proprietaire du texte charge d'un fichier */
+    size_t rule_arena_used;
 };
 
 /* Copie bornee avec '\0' garanti (sans strcpy, non borne). */
@@ -325,35 +381,6 @@ static void maybe_chain(detection_engine_t *engine, struct ip_tracker *t, int64_
     t->last_scan_alert_ms = 0; /* chaine consommee */
 }
 
-/* Extrait la valeur de "user" d'un details_json {"user":"...",...} ; chaine
- * vide si absent (certains tests bouchonnes n'en mettent pas). */
-static void extract_json_field(const char *details_json, const char *key, char *out,
-                               size_t out_size) {
-    char needle[40] = "\"";
-    size_t ni = 1;
-    for (size_t i = 0; key[i] != '\0' && ni + 1 < sizeof(needle); i++)
-        needle[ni++] = key[i];
-    needle[ni++] = '"';
-    needle[ni++] = ':';
-    needle[ni++] = '"';
-    needle[ni] = '\0';
-
-    const char *p = strstr(details_json, needle);
-    if (p == NULL) {
-        copy_str(out, out_size, "");
-        return;
-    }
-    p += ni;
-    size_t i = 0;
-    for (; p[i] != '"' && p[i] != '\0' && i + 1 < out_size; i++)
-        out[i] = p[i];
-    out[i] = '\0';
-}
-
-static void extract_user(const char *details_json, char *out, size_t out_size) {
-    extract_json_field(details_json, "user", out, out_size);
-}
-
 /* --- Regle 1 : brute force SSH --- */
 static void rule_bruteforce(detection_engine_t *engine, struct ip_tracker *t,
                             const event_t *event) {
@@ -372,7 +399,7 @@ static void rule_bruteforce(detection_engine_t *engine, struct ip_tracker *t,
     if (t->fail_count < BF_MAX) {
         t->fail_times[t->fail_count] = event->timestamp_ms;
         t->fail_ids[t->fail_count] = event->id;
-        extract_user(event->details_json, t->fail_users[t->fail_count], EVENT_FIELD_MAX);
+        copy_str(t->fail_users[t->fail_count], EVENT_FIELD_MAX, event->user_name);
         t->fail_count++;
     }
 
@@ -450,6 +477,25 @@ static void rule_portscan(detection_engine_t *engine, struct ip_tracker *t, cons
 
         t->scan_count = 0; /* on repart a zero pour cette IP */
     }
+}
+
+/* --- Regle : scan de version (connexion menee a bien juste apres un scan) --- */
+/* Un SYN scan (port_scan) ne termine jamais la connexion (la cible renvoie
+ * un SYN-ACK, le scanneur un RST, sans jamais ACKer ni echanger de donnees).
+ * nmap -sV, lui, la termine pour de vrai afin d'interroger le service : la
+ * cible lui repond alors avec des donnees (capteur reseau, -Q out, voir
+ * parser_tcpdump_data.c). Ce rappeur d'une vraie connexion, juste apres un
+ * scan recent de la meme IP, est le signal qui distingue un scan de version
+ * d'un simple scan de ports avec la seule telemetrie SYN d'avant. */
+static void rule_service_response(detection_engine_t *engine, struct ip_tracker *t,
+                                  const event_t *event) {
+    if (t->last_scan_alert_ms == 0 || event->timestamp_ms - t->last_scan_alert_ms > CORR_WINDOW_MS)
+        return;
+
+    int64_t id = event->id;
+    raise_alert(engine, "service_version_scan", SEVERITY_MEDIUM, 0.8, &id, 1, event->timestamp_ms,
+                0, event->actor);
+    t->last_scan_alert_ms = 0; /* correlation consommee */
 }
 
 /* Remplace chaque suite de chiffres de `path` par '#' dans `template_out`, et
@@ -585,15 +631,6 @@ static int ends_with(const char *text, const char *suffix) {
  * suggerait la revue du moteur, applique aux regles a un seul evenement
  * (les regles a fenetre glissante - brute force, scans... - restent du
  * code : elles portent un etat qu'une simple table ne representerait pas). */
-typedef struct {
-    const char *rule;
-    event_severity_t severity;
-    double confidence;
-    int match_suffix;      /* 0 = sous-chaine (contains_ci), 1 = suffixe (ends_with) */
-    const char *require;   /* condition supplementaire (ET), sur le meme champ, ou NULL */
-    const char *any_of[8]; /* declencheurs (OU) ; NULL termine la liste */
-} signature_rule_t;
-
 static void apply_signature_rules(detection_engine_t *engine, const event_t *event,
                                   const char *field, const signature_rule_t *rules, size_t count) {
     int64_t id = event->id;
@@ -675,8 +712,7 @@ static void rule_web_signatures(detection_engine_t *engine, const event_t *event
                     event->actor);
     }
 
-    apply_signature_rules(engine, event, path, WEB_PATH_SIGNATURES,
-                          sizeof(WEB_PATH_SIGNATURES) / sizeof(WEB_PATH_SIGNATURES[0]));
+    apply_signature_rules(engine, event, path, engine->web_path_rules, engine->web_path_rule_count);
 }
 
 static const signature_rule_t WEB_BODY_SIGNATURES[] = {
@@ -695,11 +731,7 @@ static const signature_rule_t WEB_BODY_SIGNATURES[] = {
  * format nginx, contracts/lab.md) : invisibles cote path, visibles cote
  * corps. */
 static void rule_web_body_signatures(detection_engine_t *engine, const event_t *event) {
-    /* EVENT_FIELD_MAX (128, pense pour une IP ou un chemin) coupe un corps
-     * multipart avant meme d'atteindre filename= : EVENT_DETAILS_MAX est le
-     * calibre du details_json d'origine, la vraie limite haute du corps. */
-    char body[EVENT_DETAILS_MAX];
-    extract_json_field(event->details_json, "body", body, sizeof(body));
+    const char *body = event->http_body;
     if (body[0] == '\0')
         return;
 
@@ -723,8 +755,7 @@ static void rule_web_body_signatures(detection_engine_t *engine, const event_t *
         raise_alert(engine, "default_login", SEVERITY_MEDIUM, 0.7, &id, 1, event->timestamp_ms, 0,
                     event->actor);
 
-    apply_signature_rules(engine, event, body, WEB_BODY_SIGNATURES,
-                          sizeof(WEB_BODY_SIGNATURES) / sizeof(WEB_BODY_SIGNATURES[0]));
+    apply_signature_rules(engine, event, body, engine->web_body_rules, engine->web_body_rule_count);
 }
 
 /* Un process du poste dont la ligne de commande porte la marque d'une
@@ -773,22 +804,20 @@ static void rule_agent_signatures(detection_engine_t *engine, struct ip_tracker 
     int64_t id = event->id;
 
     if (event->type == EVENT_NEW_PROCESS) {
-        char exe[EVENT_FIELD_MAX];
-        extract_json_field(details, "exe", exe, sizeof(exe));
-        if (seen_set_add_if_new(t->seen_exes, &t->seen_exe_count, SEEN_MAX, exe))
+        if (seen_set_add_if_new(t->seen_exes, &t->seen_exe_count, SEEN_MAX,
+                                event->process_executable))
             raise_alert(engine, "new_process_seen", SEVERITY_LOW, 0.5, &id, 1, event->timestamp_ms,
                         0, event->actor);
 
-        apply_signature_rules(engine, event, details, AGENT_PROCESS_SIGNATURES,
-                              sizeof(AGENT_PROCESS_SIGNATURES) /
-                                  sizeof(AGENT_PROCESS_SIGNATURES[0]));
+        apply_signature_rules(engine, event, details, engine->agent_process_rules,
+                              engine->agent_process_rule_count);
     } else if (event->type == EVENT_OUTBOUND_CONN) {
         if (seen_set_add_if_new(t->seen_dests, &t->seen_dest_count, SEEN_MAX, event->target))
             raise_alert(engine, "new_destination_seen", SEVERITY_LOW, 0.5, &id, 1,
                         event->timestamp_ms, 0, event->actor);
 
-        apply_signature_rules(engine, event, event->target, AGENT_CONN_SIGNATURES,
-                              sizeof(AGENT_CONN_SIGNATURES) / sizeof(AGENT_CONN_SIGNATURES[0]));
+        apply_signature_rules(engine, event, event->target, engine->agent_conn_rules,
+                              engine->agent_conn_rule_count);
     }
 }
 
@@ -822,6 +851,39 @@ static void rule_web_scan(detection_engine_t *engine, struct ip_tracker *t, cons
         raise_alert(engine, "web_scan", SEVERITY_MEDIUM, 0.8, t->ws_ids, t->ws_count,
                     event->timestamp_ms, 0, t->actor);
         t->ws_count = 0;
+    }
+}
+
+/* --- dir_enum : volume de chemins distincts bien plus eleve que web_scan --- */
+static void rule_dir_enum(detection_engine_t *engine, struct ip_tracker *t, const event_t *event) {
+    int64_t cutoff = event->timestamp_ms - DIR_WINDOW_MS;
+
+    size_t keep = 0;
+    while (keep < t->dir_count && t->dir_times[keep] < cutoff)
+        keep++;
+    for (size_t i = keep; i < t->dir_count; i++) {
+        t->dir_times[i - keep] = t->dir_times[i];
+        t->dir_ids[i - keep] = t->dir_ids[i];
+        copy_str(t->dir_targets[i - keep], EVENT_FIELD_MAX, t->dir_targets[i]);
+    }
+    t->dir_count -= keep;
+
+    for (size_t i = 0; i < t->dir_count; i++) {
+        if (strcmp(t->dir_targets[i], event->target) == 0)
+            return;
+    }
+
+    if (t->dir_count < DIR_MAX) {
+        t->dir_times[t->dir_count] = event->timestamp_ms;
+        t->dir_ids[t->dir_count] = event->id;
+        copy_str(t->dir_targets[t->dir_count], EVENT_FIELD_MAX, event->target);
+        t->dir_count++;
+    }
+
+    if (t->dir_count >= DIR_THRESHOLD) {
+        raise_alert(engine, "dir_enum", SEVERITY_MEDIUM, 0.8, t->dir_ids, t->dir_count,
+                    event->timestamp_ms, 0, t->actor);
+        t->dir_count = 0;
     }
 }
 
@@ -889,6 +951,14 @@ static void rule_c2_beacon(detection_engine_t *engine, struct ip_tracker *t, con
     }
 }
 
+/* Copie une table de regles integrees (tableau statique au-dessus) dans
+ * l'engine : le point de depart avant un eventuel detection_load_rules(). */
+static void seed_signature_table(signature_rule_t *dst, size_t *dst_count,
+                                 const signature_rule_t *src, size_t src_count) {
+    memcpy(dst, src, src_count * sizeof(*src));
+    *dst_count = src_count;
+}
+
 detection_engine_t *detection_create(detection_alert_cb on_alert, void *ctx) {
     detection_engine_t *engine = calloc(1, sizeof(*engine));
     if (engine == NULL)
@@ -896,11 +966,156 @@ detection_engine_t *detection_create(detection_alert_cb on_alert, void *ctx) {
     engine->on_alert = on_alert;
     engine->ctx = ctx;
     engine->next_chain_id = 1; /* 0 est reserve a "pas de chaine" */
+
+    seed_signature_table(engine->web_path_rules, &engine->web_path_rule_count, WEB_PATH_SIGNATURES,
+                         sizeof(WEB_PATH_SIGNATURES) / sizeof(WEB_PATH_SIGNATURES[0]));
+    seed_signature_table(engine->web_body_rules, &engine->web_body_rule_count, WEB_BODY_SIGNATURES,
+                         sizeof(WEB_BODY_SIGNATURES) / sizeof(WEB_BODY_SIGNATURES[0]));
+    seed_signature_table(engine->agent_process_rules, &engine->agent_process_rule_count,
+                         AGENT_PROCESS_SIGNATURES,
+                         sizeof(AGENT_PROCESS_SIGNATURES) / sizeof(AGENT_PROCESS_SIGNATURES[0]));
+    seed_signature_table(engine->agent_conn_rules, &engine->agent_conn_rule_count,
+                         AGENT_CONN_SIGNATURES,
+                         sizeof(AGENT_CONN_SIGNATURES) / sizeof(AGENT_CONN_SIGNATURES[0]));
+
     return engine;
 }
 
 void detection_destroy(detection_engine_t *engine) {
     free(engine);
+}
+
+/* Copie `text` dans l'arene de l'engine (proprietaire des chaines chargees
+ * d'un fichier, liberee en un bloc avec l'engine) ; NULL si elle est pleine. */
+static const char *arena_store(detection_engine_t *engine, const char *text) {
+    size_t len = strlen(text) + 1;
+    if (engine->rule_arena_used + len > RULE_ARENA_SIZE)
+        return NULL;
+    char *dst = engine->rule_arena + engine->rule_arena_used;
+    memcpy(dst, text, len);
+    engine->rule_arena_used += len;
+    return dst;
+}
+
+static int severity_from_name(const char *name, event_severity_t *out) {
+    if (strcmp(name, "info") == 0)
+        *out = SEVERITY_INFO;
+    else if (strcmp(name, "low") == 0)
+        *out = SEVERITY_LOW;
+    else if (strcmp(name, "medium") == 0)
+        *out = SEVERITY_MEDIUM;
+    else if (strcmp(name, "high") == 0)
+        *out = SEVERITY_HIGH;
+    else
+        return -1;
+    return 0;
+}
+
+/* Lit un fichier de regles de signature (tableau JSON, voir
+ * backend/rules/*.json pour le format et des exemples) dans `out` (au plus
+ * `max` regles). Les chaines sont copiees dans l'arene de l'engine : elles
+ * doivent survivre a la fermeture du fichier et a la destruction du JSON.
+ * Renvoie le nombre de regles lues, ou -1 si le fichier est illisible ou
+ * n'est pas un tableau JSON valide (fichier absent ou invalide : la table
+ * integree reste en place, ce n'est jamais une erreur dure). */
+static int load_rule_file(detection_engine_t *engine, const char *path, signature_rule_t *out,
+                          size_t max) {
+    FILE *f = fopen(path, "rb");
+    if (f == NULL)
+        return -1;
+
+    char buffer[16384];
+    size_t n = fread(buffer, 1, sizeof(buffer) - 1, f);
+    fclose(f);
+    buffer[n] = '\0';
+
+    cJSON *root = cJSON_Parse(buffer);
+    if (root == NULL || !cJSON_IsArray(root)) {
+        cJSON_Delete(root);
+        return -1;
+    }
+
+    size_t count = 0;
+    const cJSON *item;
+    cJSON_ArrayForEach(item, root) {
+        if (count >= max)
+            break;
+
+        const cJSON *rule_j = cJSON_GetObjectItemCaseSensitive(item, "rule");
+        const cJSON *any_of_j = cJSON_GetObjectItemCaseSensitive(item, "any_of");
+        if (!cJSON_IsString(rule_j) || !cJSON_IsArray(any_of_j))
+            continue; /* regle mal formee : ignoree, pas un echec de tout le fichier */
+
+        const char *stored_rule = arena_store(engine, rule_j->valuestring);
+        if (stored_rule == NULL)
+            break; /* arene pleine : on s'arrete proprement avec ce qui est deja charge */
+
+        signature_rule_t *r = &out[count];
+        memset(r, 0, sizeof(*r));
+        r->rule = stored_rule;
+
+        const cJSON *severity_j = cJSON_GetObjectItemCaseSensitive(item, "severity");
+        if (!cJSON_IsString(severity_j) ||
+            severity_from_name(severity_j->valuestring, &r->severity) != 0)
+            r->severity = SEVERITY_MEDIUM;
+
+        const cJSON *confidence_j = cJSON_GetObjectItemCaseSensitive(item, "confidence");
+        r->confidence = cJSON_IsNumber(confidence_j) ? confidence_j->valuedouble : 0.7;
+
+        const cJSON *suffix_j = cJSON_GetObjectItemCaseSensitive(item, "match_suffix");
+        r->match_suffix = cJSON_IsTrue(suffix_j) ? 1 : 0;
+
+        const cJSON *require_j = cJSON_GetObjectItemCaseSensitive(item, "require");
+        r->require = cJSON_IsString(require_j) ? arena_store(engine, require_j->valuestring) : NULL;
+
+        size_t any_i = 0;
+        const cJSON *pattern;
+        cJSON_ArrayForEach(pattern, any_of_j) {
+            if (any_i >= 7 || !cJSON_IsString(pattern))
+                continue;
+            const char *stored = arena_store(engine, pattern->valuestring);
+            if (stored == NULL)
+                break;
+            r->any_of[any_i++] = stored;
+        }
+        r->any_of[any_i] = NULL;
+        count++;
+    }
+    cJSON_Delete(root);
+
+    return (int)count;
+}
+
+int detection_load_rules(detection_engine_t *engine, const char *rules_dir) {
+    if (engine == NULL || rules_dir == NULL)
+        return -1;
+
+    struct {
+        const char *file;
+        signature_rule_t *table;
+        size_t *count;
+    } files[] = {
+        {"web_path.json", engine->web_path_rules, &engine->web_path_rule_count},
+        {"web_body.json", engine->web_body_rules, &engine->web_body_rule_count},
+        {"agent_process.json", engine->agent_process_rules, &engine->agent_process_rule_count},
+        {"agent_conn.json", engine->agent_conn_rules, &engine->agent_conn_rule_count},
+    };
+
+    for (size_t i = 0; i < sizeof(files) / sizeof(files[0]); i++) {
+        char path[600];
+        if (snprintf(path, sizeof(path), "%s/%s", rules_dir, files[i].file) >= (int)sizeof(path))
+            continue;
+
+        signature_rule_t loaded[SIGNATURE_RULES_MAX];
+        int count = load_rule_file(engine, path, loaded, SIGNATURE_RULES_MAX);
+        if (count < 0)
+            continue; /* fichier absent/invalide : la table integree reste en place */
+
+        memcpy(files[i].table, loaded, (size_t)count * sizeof(signature_rule_t));
+        *files[i].count = (size_t)count;
+    }
+
+    return 0;
 }
 
 int detection_process_event(detection_engine_t *engine, const event_t *event) {
@@ -915,10 +1130,13 @@ int detection_process_event(detection_engine_t *engine, const event_t *event) {
         rule_bruteforce(engine, t, event);
     else if (event->source == SOURCE_NETWORK && event->type == EVENT_PORT_SCAN)
         rule_portscan(engine, t, event);
+    else if (event->source == SOURCE_NETWORK && event->type == EVENT_SERVICE_RESPONSE)
+        rule_service_response(engine, t, event);
     else if (event->source == SOURCE_WEB && event->type == EVENT_HTTP_REQUEST) {
         rule_web_signatures(engine, event);
         rule_web_body_signatures(engine, event);
         rule_web_scan(engine, t, event);
+        rule_dir_enum(engine, t, event);
         rule_http_bruteforce(engine, t, event);
         rule_idor_enum(engine, t, event);
     } else if (event->source == SOURCE_AGENT &&

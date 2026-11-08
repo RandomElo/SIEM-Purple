@@ -51,6 +51,7 @@ void setUp(void) {
     config = (app_config_t){0};
     copy(config.dsn, "SQLite://siem@db/siem");
     copy(config.runs_dir, "/nonexistent-runs");
+    copy(config.rules_dir, "/nonexistent-rules");
     config.api_port = free_port();
 }
 
@@ -95,6 +96,7 @@ void test_app_run_wires_collectors_detection_and_api_until_stopped(void) {
     TEST_ASSERT_EQUAL_INT(0, pthread_create(&thread, NULL, run_thread, NULL));
     wait_for_collectors();
     TEST_ASSERT_EQUAL_STRING("SQLite://siem@db/siem", fake_opened_dsn);
+    TEST_ASSERT_EQUAL_STRING("/nonexistent-rules", fake_loaded_rules_dir);
     TEST_ASSERT_NOT_NULL(fake_reject_cb);
 
     event_t event = {0};

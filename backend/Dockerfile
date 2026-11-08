@@ -25,5 +25,9 @@ RUN apt-get update \
     && useradd --system --no-create-home siem \
     && mkdir -p /var/lib/siem && chown siem /var/lib/siem
 COPY --from=build /build/src/app/siem /usr/local/bin/siem
+# Regles de signature en donnees (JSON), editables sans recompiler ni
+# reconstruire l'image : detection_load_rules() les lit au demarrage
+# (SIEM_RULES_DIR, defaut /etc/siem/rules, backend/src/detection/CLAUDE.md).
+COPY --chown=siem rules/ /etc/siem/rules/
 USER siem
 ENTRYPOINT ["/usr/local/bin/siem"]

@@ -21,6 +21,9 @@ extern size_t fake_stored_rejected_count;
 extern event_t fake_detected_events[FAKES_MAX];
 extern size_t fake_detected_event_count;
 
+/* rules_dir passed to the last detection_load_rules() call, "" if none. */
+extern char fake_loaded_rules_dir[256];
+
 /* Alerts passed to the last scorer_compute() call. */
 extern size_t fake_scored_alert_count;
 extern const char *fake_scored_path;

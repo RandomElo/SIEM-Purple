@@ -45,6 +45,19 @@ void test_collector_process_network_log_line_sends_parsed_event(void) {
     TEST_ASSERT_EQUAL_STRING("172.20.0.3", received_event.actor);
 }
 
+void test_collector_process_network_log_line_falls_back_to_the_data_parser(void) {
+    const char *line = "1794065994.120000 IP 172.20.0.2.22 > 172.20.0.3.32871: Flags [P.], "
+                       "seq 1:22, ack 1, win 65535, length 21";
+
+    TEST_ASSERT_EQUAL_INT(
+        0, collector_process_network_log_line(line, receive_event, receive_rejected, NULL));
+
+    TEST_ASSERT_EQUAL_INT(1, received_event_count);
+    TEST_ASSERT_EQUAL_INT(0, received_rejected_count);
+    TEST_ASSERT_EQUAL(EVENT_SERVICE_RESPONSE, received_event.type);
+    TEST_ASSERT_EQUAL_STRING("172.20.0.3", received_event.actor);
+}
+
 void test_collector_process_network_log_line_rejects_invalid_line(void) {
     TEST_ASSERT_LESS_THAN_INT(
         0, collector_process_network_log_line("garbage", receive_event, receive_rejected, NULL));
@@ -60,6 +73,7 @@ int main(void) {
     UNITY_BEGIN();
 
     RUN_TEST(test_collector_process_network_log_line_sends_parsed_event);
+    RUN_TEST(test_collector_process_network_log_line_falls_back_to_the_data_parser);
     RUN_TEST(test_collector_process_network_log_line_rejects_invalid_line);
 
     return UNITY_END();

@@ -28,6 +28,7 @@ void test_parser_parse_agent_json_parses_new_process(void) {
 
     TEST_ASSERT_NOT_NULL(strstr(event.details_json, "\"pid\":123"));
     TEST_ASSERT_NOT_NULL(strstr(event.details_json, "\"cmdline\":\"sh script.sh\""));
+    TEST_ASSERT_EQUAL_STRING("/bin/sh", event.process_executable);
 }
 
 void test_parser_parse_agent_json_parses_outbound_connection(void) {

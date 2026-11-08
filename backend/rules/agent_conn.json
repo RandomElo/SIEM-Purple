@@ -1,0 +1,23 @@
+[
+  {
+    "rule": "lateral_movement",
+    "severity": "medium",
+    "confidence": 0.6,
+    "match_suffix": true,
+    "any_of": [":22"]
+  },
+  {
+    "rule": "reverse_shell",
+    "severity": "high",
+    "confidence": 0.7,
+    "match_suffix": true,
+    "any_of": [":4444"]
+  },
+  {
+    "rule": "data_exfil",
+    "severity": "high",
+    "confidence": 0.7,
+    "match_suffix": true,
+    "any_of": [":9001"]
+  }
+]

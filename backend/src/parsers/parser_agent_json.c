@@ -78,7 +78,9 @@ static int parse_new_process(const cJSON *json, event_t *event, char *reason, si
     }
 
     if (copy_string(event->actor, sizeof(event->actor), host->valuestring) != 0 ||
-        copy_string(event->target, sizeof(event->target), exe->valuestring) != 0) {
+        copy_string(event->target, sizeof(event->target), exe->valuestring) != 0 ||
+        copy_string(event->process_executable, sizeof(event->process_executable),
+                    exe->valuestring) != 0) {
         return set_reason(reason, reason_size, "new_process field is too long");
     }
 

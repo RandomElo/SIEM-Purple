@@ -65,6 +65,7 @@ void test_parser_parse_access_log_captures_the_request_body(void) {
 
     TEST_ASSERT_EQUAL_INT(0, parser_parse_access_log(line, &event, reason, sizeof(reason)));
     TEST_ASSERT_NOT_NULL(strstr(event.details_json, "username=admin'--&password=x"));
+    TEST_ASSERT_EQUAL_STRING("username=admin'--&password=x", event.http_body);
 }
 
 void test_parser_parse_access_log_keeps_a_body_longer_than_128_bytes(void) {

@@ -60,6 +60,17 @@ void test_api_event_to_json_rejects_invalid_details(void) {
     TEST_ASSERT_NULL(json);
 }
 
+void test_api_event_to_json_maps_service_response_type(void) {
+    event_t event = make_event();
+    event.type = EVENT_SERVICE_RESPONSE;
+    cJSON *json = NULL;
+
+    TEST_ASSERT_EQUAL_INT(0, api_event_to_json(&event, &json));
+    TEST_ASSERT_EQUAL_STRING("service_response",
+                             cJSON_GetObjectItemCaseSensitive(json, "type")->valuestring);
+    cJSON_Delete(json);
+}
+
 void test_api_event_to_json_rejects_null_arguments(void) {
     event_t event = make_event();
     cJSON *json = NULL;
@@ -218,6 +229,7 @@ int main(void) {
     RUN_TEST(test_api_event_to_json_maps_every_field);
     RUN_TEST(test_api_event_to_json_writes_empty_details_as_empty_object);
     RUN_TEST(test_api_event_to_json_rejects_invalid_details);
+    RUN_TEST(test_api_event_to_json_maps_service_response_type);
     RUN_TEST(test_api_event_to_json_rejects_null_arguments);
     RUN_TEST(test_api_alert_to_json_writes_unchained_alert_with_null_chain);
     RUN_TEST(test_api_alert_to_json_writes_chain_id_when_correlated);

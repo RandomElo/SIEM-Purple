@@ -50,7 +50,8 @@ int app_config_from_env(app_config_t *out) {
     }
     if (read_string("SIEM_DB_DSN", "", out->dsn) != 0 ||
         read_string("SIEM_RUNS_DIR", APP_RUNS_DIR_DEFAULT, out->runs_dir) != 0 ||
-        read_port("SIEM_API_PORT", &out->api_port) != 0) {
+        read_port("SIEM_API_PORT", &out->api_port) != 0 ||
+        read_string("SIEM_RULES_DIR", APP_RULES_DIR_DEFAULT, out->rules_dir) != 0) {
         return -1;
     }
     return 0;

@@ -8,6 +8,7 @@
 #include <unistd.h>
 
 #include "collector_tail.h"
+#include "parser_tcpdump_data.h"
 #include "parser_tcpdump_syn.h"
 
 #define COLLECTOR_POLL_MS 100
@@ -55,6 +56,13 @@ int collector_process_network_log_line(const char *line, collector_event_cb on_e
     }
 
     if (parser_parse_tcpdump_syn_line(line, &event, reason, sizeof(reason)) == 0) {
+        if (on_event != NULL) {
+            on_event(&event, ctx);
+        }
+        return 0;
+    }
+
+    if (parser_parse_tcpdump_data_line(line, &event, reason, sizeof(reason)) == 0) {
         if (on_event != NULL) {
             on_event(&event, ctx);
         }

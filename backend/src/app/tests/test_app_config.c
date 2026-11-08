@@ -41,6 +41,7 @@ void setUp(void) {
     unsetenv("SIEM_DB_DSN");
     unsetenv("SIEM_RUNS_DIR");
     unsetenv("SIEM_API_PORT");
+    unsetenv("SIEM_RULES_DIR");
 }
 
 void tearDown(void) {
@@ -56,18 +57,21 @@ void test_app_config_from_env_uses_defaults(void) {
     TEST_ASSERT_EQUAL_STRING("", config.dsn);
     TEST_ASSERT_EQUAL_STRING(APP_RUNS_DIR_DEFAULT, config.runs_dir);
     TEST_ASSERT_EQUAL_INT(8080, config.api_port);
+    TEST_ASSERT_EQUAL_STRING(APP_RULES_DIR_DEFAULT, config.rules_dir);
 }
 
 void test_app_config_from_env_reads_variables(void) {
     setenv("SIEM_DB_DSN", "SQLite://siem@db/siem", 1);
     setenv("SIEM_RUNS_DIR", "/data/runs", 1);
     setenv("SIEM_API_PORT", "9090", 1);
+    setenv("SIEM_RULES_DIR", "/data/rules", 1);
     app_config_t config;
 
     TEST_ASSERT_EQUAL_INT(0, app_config_from_env(&config));
     TEST_ASSERT_EQUAL_STRING("SQLite://siem@db/siem", config.dsn);
     TEST_ASSERT_EQUAL_STRING("/data/runs", config.runs_dir);
     TEST_ASSERT_EQUAL_INT(9090, config.api_port);
+    TEST_ASSERT_EQUAL_STRING("/data/rules", config.rules_dir);
 }
 
 void test_app_config_from_env_rejects_invalid_port(void) {

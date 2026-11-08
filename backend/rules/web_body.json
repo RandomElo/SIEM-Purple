@@ -1,0 +1,21 @@
+[
+  {
+    "rule": "xss_stored",
+    "severity": "high",
+    "confidence": 0.7,
+    "any_of": ["<script", "%3cscript"]
+  },
+  {
+    "rule": "xxe",
+    "severity": "high",
+    "confidence": 0.7,
+    "any_of": ["<!entity", "<!doctype"]
+  },
+  {
+    "rule": "file_upload_webshell",
+    "severity": "high",
+    "confidence": 0.7,
+    "require": "filename=",
+    "any_of": [".php", ".phtml", ".jsp", ".asp"]
+  }
+]

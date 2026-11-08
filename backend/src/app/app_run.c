@@ -54,6 +54,9 @@ int app_run(const app_config_t *config, volatile sig_atomic_t *stop) {
         storage_close(storage);
         return -1;
     }
+    /* Fichier absent ou invalide : la table integree reste en place, jamais
+     * un echec dur pour ca (detection_load_rules, backend/src/detection/CLAUDE.md). */
+    (void)detection_load_rules(pipeline.engine, config->rules_dir);
     api_server_config_t server_config = {
         .storage = storage,
         .storage_lock = &pipeline.lock,

@@ -19,22 +19,41 @@ Chaque cible exposée au réseau (`cible-ssh`, `cible-web`) a un conteneur
 capteur à côté, qui partage son espace réseau (`network_mode:
 service:<cible>` ou équivalent `--network container:<cible>`) : il voit donc
 exactement le trafic entrant de la cible, sans mode promiscuous ni accès
-privilégié à l'hôte. Il lance :
+privilégié à l'hôte. Il lance deux `tcpdump`, qui écrivent dans le même
+fichier du volume partagé :
 
 ```
-tcpdump -i eth0 -n -l -tt -Q in 'tcp[tcpflags] & (tcp-syn|tcp-ack) == tcp-syn'
+tcpdump -i eth0 -n -l -tt -Q in  'tcp[tcpflags] & (tcp-syn|tcp-ack) == tcp-syn'
+tcpdump -i eth0 -n -l -tt -Q out 'tcp[tcpflags] & tcp-push != 0'
 ```
 
-et écrit sa sortie standard, telle quelle, dans le volume partagé. Une ligne
-par sondage SYN reçu, format texte par défaut de tcpdump, par exemple :
+- Le premier (`-Q in`, inchangé) : un SYN reçu par la cible, un sondage de
+  port. Une ligne par sondage, par exemple :
 
-```
-1794065993.824869 IP 172.20.0.3.32871 > 172.20.0.2.22: Flags [S], seq 3156363128, win 64240, length 0
-```
+  ```
+  1794065993.824869 IP 172.20.0.3.32871 > 172.20.0.2.22: Flags [S], seq 3156363128, win 64240, length 0
+  ```
 
-Champs utiles au SIEM : l'horodatage en tête (epoch, secondes.microsecondes),
-l'IP et le port source (avant `>`), l'IP et le port destination (après `>`,
-avant `:`).
+  Champs utiles au SIEM : l'horodatage en tête (epoch,
+  secondes.microsecondes), l'IP et le port source (avant `>`), l'IP et le
+  port destination (après `>`, avant `:`).
+
+- Le second (`-Q out`) : la cible répond avec des données. Un scan de ports
+  simple (SYN scan, `nmap -sS`) ne termine jamais la connexion (il renvoie
+  un RST sans jamais accuser réception du SYN-ACK) ; un scan de version
+  (`nmap -sV`) la termine pour de vrai afin d'interroger le service, et la
+  cible lui répond alors avec des données. C'est ce deuxième capteur qui
+  rend ça visible, et qui distingue un scan de version d'un simple scan de
+  ports avec la télémétrie réseau. Une ligne par paquet sortant avec
+  données, par exemple :
+
+  ```
+  1794065994.120000 IP 172.20.0.2.22 > 172.20.0.3.32871: Flags [P.], seq 1:22, ack 1, win 65535, length 21
+  ```
+
+  Champs utiles : la source (avant `>`) est toujours la cible elle-même
+  (service qui répond), la destination (après `>`, avant `:`) le pair
+  distant (l'éventuel scanneur).
 
 ## Logs des cibles
 

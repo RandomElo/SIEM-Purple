@@ -46,6 +46,15 @@ class TestSensorImage(unittest.TestCase):
         self.assertIn("-Q in", entrypoint)
         self.assertIn("SENSOR_TARGET", entrypoint)
 
+    def test_entrypoint_also_captures_the_targets_own_data_pushes(self):
+        # Un scan de version (nmap -sV) termine la connexion pour de vrai et
+        # recoit des donnees de la cible, ce qu'un simple scan de ports ne
+        # fait jamais (contracts/lab.md, parser_tcpdump_data.c) : un second
+        # tcpdump, sortant uniquement, capture ce signal dans le meme fichier.
+        entrypoint = ENTRYPOINT.read_text(encoding="utf-8")
+        self.assertIn("tcp[tcpflags] & tcp-push != 0", entrypoint)
+        self.assertIn("-Q out", entrypoint)
+
     def test_dockerfile_installs_tcpdump(self):
         dockerfile = DOCKERFILE.read_text(encoding="utf-8")
         self.assertIn("tcpdump", dockerfile)

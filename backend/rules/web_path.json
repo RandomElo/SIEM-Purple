@@ -1,0 +1,58 @@
+[
+  {
+    "rule": "xss_reflected",
+    "severity": "high",
+    "confidence": 0.7,
+    "any_of": ["<script", "%3cscript"]
+  },
+  {
+    "rule": "path_traversal",
+    "severity": "high",
+    "confidence": 0.7,
+    "any_of": ["../", "..%2f"]
+  },
+  {
+    "rule": "lfi",
+    "severity": "high",
+    "confidence": 0.7,
+    "any_of": ["%00", "....//", "....%2f"],
+    "_comment": "Octet nul de terminaison PHP ou obfuscation a 4 points : distinct de la simple traversee '../' (path_traversal)."
+  },
+  {
+    "rule": "ssti",
+    "severity": "high",
+    "confidence": 0.7,
+    "any_of": ["%7b%7b", "%24%7b"]
+  },
+  {
+    "rule": "open_redirect",
+    "severity": "medium",
+    "confidence": 0.6,
+    "any_of": ["url=http", "redirect=http"]
+  },
+  {
+    "rule": "git_dump",
+    "severity": "medium",
+    "confidence": 0.8,
+    "any_of": ["/.git/"]
+  },
+  {
+    "rule": "backup_hunt",
+    "severity": "medium",
+    "confidence": 0.8,
+    "any_of": ["backup.", "/db.sql", "site.bak", "config.php.bak"]
+  },
+  {
+    "rule": "api_enum",
+    "severity": "medium",
+    "confidence": 0.8,
+    "any_of": ["/api", "/rest", "/graphql", "swagger", "openapi", "/actuator", "/v2/api-docs"]
+  },
+  {
+    "rule": "cmd_injection",
+    "severity": "high",
+    "confidence": 0.7,
+    "any_of": [";", "%7c", "%60", "%24%28"],
+    "_comment": "Separateur de commande shell, brut ou encode (';id', '|whoami', '`...`', '$(...)'). ';' seul est un faux positif connu (ex. ';jsessionid=' en Java) mais absent des cibles de ce labo."
+  }
+]
