@@ -50,3 +50,24 @@ place (jamais un échec dur). Format de chaque élément du tableau JSON :
   (condition ET), ou absent/`null`.
 - `any_of` (obligatoire, au moins un motif) : les motifs déclencheurs
   (condition OU) ; 7 au plus.
+
+## Liste d'exceptions (`suppress.json`)
+
+Un cinquième fichier, chargé par le même `detection_load_rules`, qui ne
+définit pas une table mais des exceptions : un acteur (IP, utilisateur...)
+pour lequel une règle précise — ou toutes, `rule` absent — ne lève plus
+d'alerte. Pensé pour un scanner de monitoring interne ou une sonde connue,
+dont le trafic ressemble à une attaque mais n'en est pas une ; c'est une
+décision opérationnelle, jamais un choix par défaut du moteur (le fichier
+livré, `backend/rules/suppress.json`, est un tableau vide). Une entrée
+supprimée l'est entièrement : ni callback d'alerte, ni score de risque, ni
+corrélation (`attack_chain`/`risk_incident`) pour cette règle et cet acteur.
+
+```json
+[{ "actor": "203.0.113.9", "rule": "port_scan" }, { "actor": "198.51.100.5" }]
+```
+
+- `actor` (obligatoire) : la valeur exacte d'`event->actor` (IP le plus
+  souvent).
+- `rule` : nom de la technique à supprimer pour cet acteur, ou absent pour
+  toutes les règles de cet acteur.

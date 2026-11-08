@@ -92,6 +92,17 @@ typedef struct {
     const char *any_of[8]; /* declencheurs (OU) ; NULL termine la liste */
 } signature_rule_t;
 
+/* Une exception (liste de suppression) : un acteur de confiance (scanner de
+ * monitoring interne, sonde connue...) pour lequel une regle - ou toutes,
+ * `rule` vide - ne doit plus lever d'alerte. Chargee depuis un fichier
+ * suppress.json par detection_load_rules, plus bas ; vide par defaut (aucune
+ * exception integree : supprimer une alerte est une decision operationnelle,
+ * jamais un choix par defaut du moteur). */
+typedef struct {
+    char actor[EVENT_FIELD_MAX];
+    char rule[ALERT_RULE_MAX]; /* "" = toutes les regles de cet acteur */
+} suppression_entry_t;
+
 /* Ce qu'on retient pour une IP. */
 struct ip_tracker {
     char actor[EVENT_FIELD_MAX];
@@ -164,6 +175,7 @@ struct ip_tracker {
 
 #define SIGNATURE_RULES_MAX 32 /* regles par table, integrees ou chargees d'un fichier */
 #define RULE_ARENA_SIZE 8192   /* texte des regles chargees d'un fichier (detection_load_rules) */
+#define SUPPRESSION_MAX 32     /* exceptions chargees depuis suppress.json */
 
 struct detection_engine {
     detection_alert_cb on_alert;
@@ -185,6 +197,10 @@ struct detection_engine {
     size_t agent_conn_rule_count;
     char rule_arena[RULE_ARENA_SIZE]; /* proprietaire du texte charge d'un fichier */
     size_t rule_arena_used;
+
+    /* Exceptions (suppress.json) : vide par defaut. */
+    suppression_entry_t suppressions[SUPPRESSION_MAX];
+    size_t suppression_count;
 };
 
 /* Copie bornee avec '\0' garanti (sans strcpy, non borne). */
@@ -287,10 +303,33 @@ static void accumulate_risk(detection_engine_t *engine, const char *actor,
                             event_severity_t severity, const int64_t *ids, size_t count,
                             int64_t ts_ms);
 
-/* Construit et emet une alerte depuis une liste d'event_ids. */
-static void raise_alert(detection_engine_t *engine, const char *rule, event_severity_t severity,
-                        double confidence, const int64_t *ids, size_t count, int64_t ts_ms,
-                        int64_t chain_id, const char *actor) {
+/* Vrai si une entree de suppress.json couvre cet acteur pour cette regle
+ * (ou toutes ses regles, entree a `rule` vide). */
+static int is_suppressed(const detection_engine_t *engine, const char *actor, const char *rule) {
+    for (size_t i = 0; i < engine->suppression_count; i++) {
+        const suppression_entry_t *s = &engine->suppressions[i];
+        if (strcmp(s->actor, actor) != 0)
+            continue;
+        if (s->rule[0] == '\0' || strcmp(s->rule, rule) == 0)
+            return 1;
+    }
+    return 0;
+}
+
+/* Construit et emet une alerte depuis une liste d'event_ids. Une entree de
+ * suppress.json pour cet acteur (et cette regle, ou toutes) l'empeche tout
+ * net : ni callback, ni accumulation dans le score de risque, ni memoire
+ * pour une correlation ulterieure - exactement comme si la regle n'avait
+ * jamais declenche. Renvoie 1 si l'alerte a vraiment ete levee, 0 si
+ * supprimee : un appelant qui memorise "cette alerte a eu lieu" pour une
+ * regle de correlation (port scan -> attack_chain) doit se fier a cette
+ * valeur, pas au seul fait d'avoir appele raise_alert. */
+static int raise_alert(detection_engine_t *engine, const char *rule, event_severity_t severity,
+                       double confidence, const int64_t *ids, size_t count, int64_t ts_ms,
+                       int64_t chain_id, const char *actor) {
+    if (is_suppressed(engine, actor, rule))
+        return 0;
+
     alert_t a = {0};
     copy_str(a.rule, sizeof(a.rule), rule);
     copy_str(a.mitre, sizeof(a.mitre), mitre_for_rule(rule));
@@ -311,6 +350,7 @@ static void raise_alert(detection_engine_t *engine, const char *rule, event_seve
         engine->on_alert(&a, engine->ctx);
 
     accumulate_risk(engine, actor, severity, ids, count, ts_ms);
+    return 1;
 }
 
 static double severity_weight(event_severity_t severity) {
@@ -465,15 +505,20 @@ static void rule_portscan(detection_engine_t *engine, struct ip_tracker *t, cons
     }
 
     if (t->scan_count >= PS_THRESHOLD) {
-        raise_alert(engine, "port_scan", SEVERITY_MEDIUM, 0.8, t->scan_ids, t->scan_count,
-                    event->timestamp_ms, 0, t->actor);
+        int raised = raise_alert(engine, "port_scan", SEVERITY_MEDIUM, 0.8, t->scan_ids,
+                                 t->scan_count, event->timestamp_ms, 0, t->actor);
 
-        /* memorise cette alerte pour une eventuelle correlation */
-        t->last_scan_alert_ms = event->timestamp_ms;
-        size_t m = t->scan_count > ALERT_EVENTS_MAX ? ALERT_EVENTS_MAX : t->scan_count;
-        for (size_t i = 0; i < m; i++)
-            t->scan_alert_ids[i] = t->scan_ids[i];
-        t->scan_alert_count = m;
+        /* memorise cette alerte pour une eventuelle correlation - seulement
+         * si elle a vraiment eu lieu : un port_scan supprime (suppress.json)
+         * ne doit pas quand meme amorcer un attack_chain ou un
+         * service_version_scan en aval. */
+        if (raised) {
+            t->last_scan_alert_ms = event->timestamp_ms;
+            size_t m = t->scan_count > ALERT_EVENTS_MAX ? ALERT_EVENTS_MAX : t->scan_count;
+            for (size_t i = 0; i < m; i++)
+                t->scan_alert_ids[i] = t->scan_ids[i];
+            t->scan_alert_count = m;
+        }
 
         t->scan_count = 0; /* on repart a zero pour cette IP */
     }
@@ -1086,6 +1131,50 @@ static int load_rule_file(detection_engine_t *engine, const char *path, signatur
     return (int)count;
 }
 
+/* Lit suppress.json (tableau de {"actor", "rule"?}, voir backend/rules/ et
+ * le CLAUDE.md du module). Memes regles de tolerance que load_rule_file :
+ * fichier absent/invalide -> aucune exception (jamais un echec dur). */
+static int load_suppress_file(const char *path, suppression_entry_t *out, size_t max) {
+    FILE *f = fopen(path, "rb");
+    if (f == NULL)
+        return -1;
+
+    char buffer[16384];
+    size_t n = fread(buffer, 1, sizeof(buffer) - 1, f);
+    fclose(f);
+    buffer[n] = '\0';
+
+    cJSON *root = cJSON_Parse(buffer);
+    if (root == NULL || !cJSON_IsArray(root)) {
+        cJSON_Delete(root);
+        return -1;
+    }
+
+    size_t count = 0;
+    const cJSON *item;
+    cJSON_ArrayForEach(item, root) {
+        if (count >= max)
+            break;
+
+        const cJSON *actor_j = cJSON_GetObjectItemCaseSensitive(item, "actor");
+        if (!cJSON_IsString(actor_j))
+            continue; /* entree mal formee : ignoree, pas un echec de tout le fichier */
+
+        suppression_entry_t *s = &out[count];
+        memset(s, 0, sizeof(*s));
+        copy_str(s->actor, sizeof(s->actor), actor_j->valuestring);
+
+        const cJSON *rule_j = cJSON_GetObjectItemCaseSensitive(item, "rule");
+        if (cJSON_IsString(rule_j))
+            copy_str(s->rule, sizeof(s->rule), rule_j->valuestring);
+
+        count++;
+    }
+    cJSON_Delete(root);
+
+    return (int)count;
+}
+
 int detection_load_rules(detection_engine_t *engine, const char *rules_dir) {
     if (engine == NULL || rules_dir == NULL)
         return -1;
@@ -1113,6 +1202,17 @@ int detection_load_rules(detection_engine_t *engine, const char *rules_dir) {
 
         memcpy(files[i].table, loaded, (size_t)count * sizeof(signature_rule_t));
         *files[i].count = (size_t)count;
+    }
+
+    char suppress_path[600];
+    if (snprintf(suppress_path, sizeof(suppress_path), "%s/suppress.json", rules_dir) <
+        (int)sizeof(suppress_path)) {
+        suppression_entry_t loaded[SUPPRESSION_MAX];
+        int count = load_suppress_file(suppress_path, loaded, SUPPRESSION_MAX);
+        if (count >= 0) {
+            memcpy(engine->suppressions, loaded, (size_t)count * sizeof(suppression_entry_t));
+            engine->suppression_count = (size_t)count;
+        }
     }
 
     return 0;

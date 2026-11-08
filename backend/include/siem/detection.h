@@ -20,9 +20,12 @@ void detection_destroy(detection_engine_t *engine);
 /* Charge les regles de signature depuis des fichiers JSON de `rules_dir`
  * (web_path.json, web_body.json, agent_process.json, agent_conn.json) :
  * ajouter une regle de ce type (un motif connu -> une alerte) devient une
- * ligne de fichier, pas du C a ecrire et recompiler. Un fichier absent ou
- * invalide laisse la table integree correspondante en place (jamais
- * d'echec dur pour ca). Renvoie 0, ou -1 si `engine`/`rules_dir` est NULL. */
+ * ligne de fichier, pas du C a ecrire et recompiler. Charge aussi
+ * suppress.json : une liste d'exceptions (acteur, regle optionnelle) pour
+ * lesquelles aucune alerte n'est plus levee - vide par defaut. Un fichier
+ * absent ou invalide laisse la table integree (ou la liste d'exceptions)
+ * correspondante en place (jamais d'echec dur pour ca). Renvoie 0, ou -1 si
+ * `engine`/`rules_dir` est NULL. */
 int detection_load_rules(detection_engine_t *engine, const char *rules_dir);
 
 /* Feeds one event to every rule. Time comes from event->timestamp_ms, never

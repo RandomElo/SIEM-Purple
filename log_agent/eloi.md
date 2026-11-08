@@ -1765,3 +1765,42 @@
   chantier à décider à trois, pas glissé ici. `backend/rules/*.json` et
   `SIEM_RULES_DIR` sont un changement de contrat (nouvelle variable d'env,
   nouveau fichier de config) : à signaler à Thomas/Farah comme le reste.
+
+## 2026-11-08 : liste d'exceptions (suppress.json), inspirée des vrais SIEM
+
+- Demande : regarder ce que font les vrais SIEM et ajouter des fonctionnalités
+  qui manquent encore, en continuant sur le module détection (autorisation
+  explicite d'Eloi de modifier sans attendre l'accord des deux autres).
+- Fait : un cinquième fichier chargé par `detection_load_rules`,
+  `suppress.json` - une liste d'exceptions `{actor, rule?}` : plus aucune
+  alerte (callback, score de risque, corrélation) pour un acteur de confiance
+  (scanner de monitoring interne, sonde connue...), sur une règle précise ou
+  toutes si `rule` est absent. Fichier livré vide (`backend/rules/suppress.json`,
+  `[]`) : supprimer une alerte reste une décision opérationnelle, jamais un
+  choix par défaut du moteur. `raise_alert` renvoie maintenant si elle a
+  vraiment levé l'alerte (1) ou si elle a été supprimée (0).
+- Bug trouvé en testant en vrai (labo Docker, pas les tests unitaires) : un
+  port_scan supprimé amorçait quand même `attack_chain`, parce que la mémoire
+  de corrélation (`last_scan_alert_ms`) était posée sans regarder si
+  `raise_alert` avait vraiment levé quelque chose. Corrigé en ne la posant que
+  si `raise_alert` renvoie 1 ; test de régression ajouté
+  (`test_a_suppressed_port_scan_does_not_still_trigger_attack_chain`).
+- Vérifié en vrai : conteneur `siem` reconstruit, `suppress.json` avec une
+  entrée pour l'IP de l'attaquant du labo et `rule: "port_scan"`, scénarios
+  `port_scan` (0 alerte, `attack_chain` non plus) puis `ssh_bruteforce` sur la
+  même IP (alerte normale) - la suppression est bien scoppée à la règle, pas à
+  tout l'acteur. `lab/tests/integration_test.sh` repassé ensuite, 39/39 OK
+  (un premier run a donné un faux échec de comptage sur auth.log, causé par
+  mes manipulations manuelles de conteneurs pendant le test live, pas un vrai
+  bug - relancé et vert).
+- Fichiers : `backend/include/siem/detection.h`, `backend/src/detection/detection.c`
+  (+ tests), `backend/src/detection/CLAUDE.md`, `backend/rules/suppress.json`
+  (nouveau).
+- Décisions : suppression totale (pas de dégradation de sévérité) et scoppée
+  par règle plutôt que par acteur entier, pour rester un outil de réduction de
+  bruit précis plutôt qu'un angle mort large.
+- À faire / à signaler : `suppress.json` est un nouveau fichier du contrat
+  `backend/rules/` (même remarque que `web_path.json` etc., déjà signalée) -
+  à signaler à Thomas/Farah. Script `lab/tests/integration_test.sh` a bougé
+  depuis une note antérieure qui le donnait à la racine de `lab/` : à vérifier
+  si `lab/README.md`/`lab/CLAUDE.md` le mentionnent encore au mauvais endroit.

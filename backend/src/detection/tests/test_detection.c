@@ -930,6 +930,112 @@ void test_detection_load_rules_ignores_a_missing_directory(void) {
     TEST_ASSERT_EQUAL_INT(1, count_rule("xss_reflected"));
 }
 
+/* --- Liste d'exceptions (suppress.json) : un acteur de confiance (scanner de
+ * monitoring, sonde interne...) ne doit plus generer de bruit, sans toucher
+ * au reste du moteur. */
+
+void test_detection_load_rules_suppresses_a_specific_rule_for_an_actor(void) {
+    char dir[] = "/tmp/siem_rules_XXXXXX";
+    TEST_ASSERT_NOT_NULL(mkdtemp(dir));
+
+    char path[300];
+    snprintf(path, sizeof(path), "%s/suppress.json", dir);
+    write_file(path, "[{\"actor\": \"203.0.113.9\", \"rule\": \"port_scan\"}]");
+    TEST_ASSERT_EQUAL_INT(0, detection_load_rules(eng, dir));
+
+    for (int i = 0; i < 10; i++) {
+        char target[64];
+        snprintf(target, sizeof(target), "cible-ssh:%d", 20 + i);
+        event_t e = port_probe("203.0.113.9", target, 1000 + (int64_t)i * 200, i + 1);
+        detection_process_event(eng, &e);
+    }
+    TEST_ASSERT_EQUAL_INT(0, count_rule("port_scan"));
+}
+
+void test_detection_load_rules_leaves_other_rules_of_a_suppressed_actor_untouched(void) {
+    char dir[] = "/tmp/siem_rules_XXXXXX";
+    TEST_ASSERT_NOT_NULL(mkdtemp(dir));
+
+    char path[300];
+    snprintf(path, sizeof(path), "%s/suppress.json", dir);
+    write_file(path, "[{\"actor\": \"203.0.113.9\", \"rule\": \"port_scan\"}]");
+    TEST_ASSERT_EQUAL_INT(0, detection_load_rules(eng, dir));
+
+    for (int i = 0; i < 5; i++) {
+        event_t e = auth_fail("203.0.113.9", 1000 + (int64_t)i * 200, i + 1);
+        detection_process_event(eng, &e);
+    }
+    TEST_ASSERT_EQUAL_INT(1, count_rule("ssh_bruteforce"));
+}
+
+void test_detection_load_rules_suppresses_every_rule_for_an_actor_when_rule_is_absent(void) {
+    char dir[] = "/tmp/siem_rules_XXXXXX";
+    TEST_ASSERT_NOT_NULL(mkdtemp(dir));
+
+    char path[300];
+    snprintf(path, sizeof(path), "%s/suppress.json", dir);
+    write_file(path, "[{\"actor\": \"203.0.113.9\"}]");
+    TEST_ASSERT_EQUAL_INT(0, detection_load_rules(eng, dir));
+
+    for (int i = 0; i < 5; i++) {
+        event_t e = auth_fail("203.0.113.9", 1000 + (int64_t)i * 200, i + 1);
+        detection_process_event(eng, &e);
+    }
+    for (int i = 0; i < 10; i++) {
+        char target[64];
+        snprintf(target, sizeof(target), "cible-ssh:%d", 20 + i);
+        event_t e = port_probe("203.0.113.9", target, 5000 + (int64_t)i * 200, 100 + i);
+        detection_process_event(eng, &e);
+    }
+    TEST_ASSERT_EQUAL_INT(0, count_rule("ssh_bruteforce"));
+    TEST_ASSERT_EQUAL_INT(0, count_rule("port_scan"));
+}
+
+/* Trouve en testant en live (lab Docker) : un port_scan supprime amorcait
+ * quand meme attack_chain, parce que la memoire de correlation
+ * (last_scan_alert_ms) etait posee sans savoir si raise_alert avait vraiment
+ * leve quoi que ce soit. */
+void test_a_suppressed_port_scan_does_not_still_trigger_attack_chain(void) {
+    char dir[] = "/tmp/siem_rules_XXXXXX";
+    TEST_ASSERT_NOT_NULL(mkdtemp(dir));
+
+    char path[300];
+    snprintf(path, sizeof(path), "%s/suppress.json", dir);
+    write_file(path, "[{\"actor\": \"203.0.113.9\", \"rule\": \"port_scan\"}]");
+    TEST_ASSERT_EQUAL_INT(0, detection_load_rules(eng, dir));
+
+    for (int i = 0; i < 10; i++) {
+        char target[64];
+        snprintf(target, sizeof(target), "cible-ssh:%d", 20 + i);
+        event_t e = port_probe("203.0.113.9", target, 1000 + (int64_t)i * 200, i + 1);
+        detection_process_event(eng, &e);
+    }
+    TEST_ASSERT_EQUAL_INT(0, count_rule("port_scan"));
+
+    for (int i = 0; i < 5; i++) {
+        event_t e = auth_fail("203.0.113.9", 10000 + (int64_t)i * 200, 100 + i);
+        detection_process_event(eng, &e);
+    }
+    TEST_ASSERT_EQUAL_INT(1, count_rule("ssh_bruteforce"));
+    TEST_ASSERT_EQUAL_INT(0, count_rule("attack_chain"));
+}
+
+void test_detection_load_rules_does_not_suppress_an_unlisted_actor(void) {
+    char dir[] = "/tmp/siem_rules_XXXXXX";
+    TEST_ASSERT_NOT_NULL(mkdtemp(dir));
+
+    char path[300];
+    snprintf(path, sizeof(path), "%s/suppress.json", dir);
+    write_file(path, "[{\"actor\": \"203.0.113.9\"}]");
+    TEST_ASSERT_EQUAL_INT(0, detection_load_rules(eng, dir));
+
+    for (int i = 0; i < 5; i++) {
+        event_t e = auth_fail("198.51.100.1", 1000 + (int64_t)i * 200, i + 1);
+        detection_process_event(eng, &e);
+    }
+    TEST_ASSERT_EQUAL_INT(1, count_rule("ssh_bruteforce"));
+}
+
 int main(void) {
     UNITY_BEGIN();
     RUN_TEST(test_bruteforce_raises_one_alert);
@@ -1009,5 +1115,10 @@ int main(void) {
     RUN_TEST(test_risk_decays_so_alerts_far_apart_do_not_combine);
     RUN_TEST(test_detection_load_rules_overrides_web_path_signatures);
     RUN_TEST(test_detection_load_rules_ignores_a_missing_directory);
+    RUN_TEST(test_detection_load_rules_suppresses_a_specific_rule_for_an_actor);
+    RUN_TEST(test_detection_load_rules_leaves_other_rules_of_a_suppressed_actor_untouched);
+    RUN_TEST(test_detection_load_rules_suppresses_every_rule_for_an_actor_when_rule_is_absent);
+    RUN_TEST(test_a_suppressed_port_scan_does_not_still_trigger_attack_chain);
+    RUN_TEST(test_detection_load_rules_does_not_suppress_an_unlisted_actor);
     return UNITY_END();
 }
