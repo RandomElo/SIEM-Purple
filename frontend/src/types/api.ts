@@ -50,6 +50,26 @@ export interface TechniqueResult {
   technique: string;
   detected: boolean;
   detection_ms: number | null;
+  // Détectabilité (0 à 100) de cette action : voir backend/src/scorer/CLAUDE.md.
+  detectability: number;
+  f_identification: number;
+  f_speed: number;
+  f_depth: number;
+  f_confidence: number;
+  f_escalation: number;
+}
+
+// Détectabilité agrégée d'une technique relancée une ou plusieurs fois.
+export interface TechniqueAggregate {
+  technique: string;
+  mitre: string;
+  runs: number;
+  runs_identified: number;
+  d_mean: number;
+  d_min: number;
+  d_max: number;
+  median_signal_ms: number | null;
+  unstable: boolean;
 }
 
 export interface ScoreReport {
@@ -58,6 +78,9 @@ export interface ScoreReport {
   false_positives: number;
   mean_detection_ms: number;
   by_technique: TechniqueResult[];
+  global_detectability: number;
+  truncated: boolean;
+  techniques: TechniqueAggregate[];
 }
 
 export interface LiveMessage {

@@ -103,6 +103,7 @@ static void *network_log_thread(void *argument) {
                                                      handle->ctx);
         } else {
             clearerr(input);
+            (void)collector_tail_recover(&input, handle->path);
             usleep(COLLECTOR_POLL_MS * 1000);
         }
     }

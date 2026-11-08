@@ -136,6 +136,36 @@ class TestLabActions(unittest.TestCase):
         deferred[0]()                            # running it now does the launch
         self.assertEqual(len(runner.calls), 1)
 
+    def test_run_chain_logs_launch_and_completion_under_different_kinds(self):
+        # The live progress checklist (static/index.html) watches /api/events
+        # for the *last* "chain" event to know the run is over. If launch and
+        # completion shared the same kind, the checklist would treat the
+        # launch message itself as "finished" and turn every step green
+        # before anything actually ran - a real bug found live, not guessed.
+        # Isolated events file: this must never touch the real
+        # control/events.jsonl that the running lab page reads.
+        with tempfile.TemporaryDirectory() as tmp:
+            saved = os.environ.get("LAB_EVENTS_FILE")
+            os.environ["LAB_EVENTS_FILE"] = str(Path(tmp) / "events.jsonl")
+            try:
+                runner = RecordingRunner()
+                deferred = []
+                actions = LabActions(runner=runner, spawn=lambda fn: deferred.append(fn))
+                actions.run_chain("full_breach")
+                deferred[0]()
+
+                events = actions.list_events()
+            finally:
+                if saved is None:
+                    os.environ.pop("LAB_EVENTS_FILE", None)
+                else:
+                    os.environ["LAB_EVENTS_FILE"] = saved
+
+        kinds_for_full_breach = [e["kind"] for e in events if e["name"] == "full_breach"]
+        self.assertIn("chain_start", kinds_for_full_breach)
+        self.assertIn("chain", kinds_for_full_breach)
+        self.assertNotEqual(kinds_for_full_breach.count("chain"), 2, "launch must not also be logged as 'chain'")
+
     def test_deploy_turns_a_missing_docker_into_a_clean_error(self):
         def runner(cmd, **kwargs):
             raise FileNotFoundError("docker")

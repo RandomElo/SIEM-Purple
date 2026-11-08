@@ -100,6 +100,7 @@ def run_chain(
     host_ip,
     clock,
     params: dict | None = None,
+    on_step=None,
 ) -> list[GroundTruthRecord]:
     """Run every step of ``chain`` in order, under one run.
 
@@ -107,9 +108,14 @@ def run_chain(
     gives that host's IP; both are injected so tests drive the chain without
     Docker. Each step runs on the host its scenario declares (``runs_on``) and is
     recorded as that host's action, matching how the SIEM observes it.
+
+    ``on_step(name, index, total)``, if given, is called right after each step
+    finishes (``index`` is 1-based, so the UI can show "3/11" directly) - lets
+    a caller show live progress instead of only a start/end message.
     """
     records: list[GroundTruthRecord] = []
-    for name in chain.steps:
+    total = len(chain.steps)
+    for index, name in enumerate(chain.steps, start=1):
         scenario = get_scenario(name)
         host = scenario.runs_on
 
@@ -125,4 +131,6 @@ def run_chain(
             params=params,
         )
         records.append(record)
+        if on_step is not None:
+            on_step(name, index, total)
     return records

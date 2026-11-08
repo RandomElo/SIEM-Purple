@@ -22,10 +22,12 @@ LAB_DIR = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(LAB_DIR))
 
 from lib.chain import get_chain, run_chain  # noqa: E402
+from lib.events import append_event  # noqa: E402
 from lib.run_context import RunContext  # noqa: E402
-from lib.scenario import get_scenario  # noqa: E402
+from lib.scenario import describe, get_scenario  # noqa: E402
 
 RUNS_DIR = Path(os.environ.get("LAB_RUNS_DIR", LAB_DIR / "runs"))
+EVENTS_FILE = Path(os.environ.get("LAB_EVENTS_FILE", LAB_DIR / "control" / "events.jsonl"))
 
 
 def _compose(*args: str) -> str:
@@ -67,12 +69,23 @@ def main(argv=None) -> int:
     def exec_on(host, command):
         _compose("exec", "-T", host, *command)
 
+    def on_step(step_name, index, total):
+        label = describe(step_name)["label"]
+        append_event(
+            EVENTS_FILE,
+            "chain_step",
+            chain.name,
+            message=f"{label} ({index}/{total})",
+            extra={"step": step_name, "step_label": label, "index": index, "total": total},
+        )
+
     records = run_chain(
         chain,
         run_context=run_context,
         exec_on=exec_on,
         host_ip=_container_ip,
         clock=lambda: int(time.time() * 1000),
+        on_step=on_step,
     )
     print(f"{chain.name}: {len(records)} étapes -> {run_context.ground_truth_path}")
     return 0

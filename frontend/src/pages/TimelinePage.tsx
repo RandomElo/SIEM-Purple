@@ -84,7 +84,12 @@ export function TimelinePage() {
             <BarChart data={countsBySource}>
               <XAxis dataKey="label" stroke="#94a3b8" fontSize={12} />
               <YAxis allowDecimals={false} stroke="#94a3b8" fontSize={12} width={40} />
-              <Tooltip />
+              <Tooltip
+                contentStyle={{ background: "#0f172a", border: "1px solid #334155", borderRadius: 8 }}
+                labelStyle={{ color: "#cbd5e1" }}
+                itemStyle={{ color: "#e2e8f0" }}
+                cursor={{ fill: "rgba(148, 163, 184, 0.08)" }}
+              />
               {/* No animation: the counts refresh every few seconds. */}
               <Bar dataKey="count" name="Événements" fill="#a855f7" isAnimationActive={false} />
             </BarChart>

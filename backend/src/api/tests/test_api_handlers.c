@@ -137,7 +137,8 @@ void test_api_handle_score_returns_report(void) {
     TEST_ASSERT_EQUAL_INT(200, response.status);
     TEST_ASSERT_EQUAL_STRING("{\"true_positives\":1,\"false_negatives\":0,"
                              "\"false_positives\":0,\"mean_detection_ms\":0,"
-                             "\"by_technique\":[]}",
+                             "\"by_technique\":[],\"global_detectability\":0,"
+                             "\"truncated\":false,\"techniques\":[]}",
                              response.body);
     api_response_free(&response);
 }

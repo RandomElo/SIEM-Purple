@@ -95,6 +95,40 @@ class TestRunChain(unittest.TestCase):
             for (host, _cmd), step in zip(lab.executed, chain.steps):
                 self.assertEqual(host, get_scenario(step).runs_on)
 
+    def test_on_step_is_called_after_each_step_with_its_position(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            ctx = RunContext.create(base_dir=Path(tmp), run_name="run-test")
+            lab = FakeLab()
+            chain = get_chain("poste_killchain")
+            seen = []
+            run_chain(
+                chain,
+                run_context=ctx,
+                exec_on=lab.exec_on,
+                host_ip=lab.host_ip,
+                clock=self._clock(),
+                on_step=lambda step, index, total: seen.append((step, index, total)),
+            )
+
+            self.assertEqual(len(seen), len(chain.steps))
+            self.assertEqual([s for s, _, _ in seen], list(chain.steps))
+            # 1-based position, so the UI can show "3/11" directly.
+            self.assertEqual([i for _, i, _ in seen], list(range(1, len(chain.steps) + 1)))
+            self.assertTrue(all(t == len(chain.steps) for _, _, t in seen))
+
+    def test_on_step_is_optional(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            ctx = RunContext.create(base_dir=Path(tmp), run_name="run-test")
+            lab = FakeLab()
+            # Must not raise when the caller doesn't care about progress.
+            run_chain(
+                get_chain("ssh_breach"),
+                run_context=ctx,
+                exec_on=lab.exec_on,
+                host_ip=lab.host_ip,
+                clock=self._clock(),
+            )
+
     def test_actor_ip_follows_the_host_each_step_runs_on(self):
         with tempfile.TemporaryDirectory() as tmp:
             ctx = RunContext.create(base_dir=Path(tmp), run_name="run-test")

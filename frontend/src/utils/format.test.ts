@@ -1,9 +1,23 @@
 import { describe, expect, it } from "vitest";
-import { formatDuration, formatTime } from "./format";
+import { formatDuration, formatShortTime, formatTime } from "./format";
+
+function pad(n: number): string {
+  return n.toString().padStart(2, "0");
+}
 
 describe("formatTime", () => {
-  it("formats epoch ms as a UTC time of day", () => {
-    expect(formatTime(1760440001000)).toBe("11:06:41");
+  it("formats epoch ms as a local time of day (not UTC, which confused Eloi)", () => {
+    const d = new Date(1760440001000);
+    const expected = `${pad(d.getHours())}:${pad(d.getMinutes())}:${pad(d.getSeconds())}`;
+    expect(formatTime(1760440001000)).toBe(expected);
+  });
+});
+
+describe("formatShortTime", () => {
+  it("formats epoch ms as hour and minute, French style, no seconds", () => {
+    const d = new Date(1760440001000);
+    const expected = `${pad(d.getHours())}h${pad(d.getMinutes())}`;
+    expect(formatShortTime(1760440001000)).toBe(expected);
   });
 });
 

@@ -1804,3 +1804,283 @@
   à signaler à Thomas/Farah. Script `lab/tests/integration_test.sh` a bougé
   depuis une note antérieure qui le donnait à la racine de `lab/` : à vérifier
   si `lab/README.md`/`lab/CLAUDE.md` le mentionnent encore au mauvais endroit.
+
+## 2026-11-08 (suite) : refonte du dashboard (vue d'ensemble, alertes en cartes, "en cours")
+
+- Demande : le dashboard (Timeline en page d'accueil) montrait un flux JSON brut
+  sans hiérarchie, Eloi ne voyait pas qu'un scan était en train de se dérouler,
+  et voulait d'abord voir les alertes, pas les logs. Maquette HTML validée dans
+  `~/demo-claude/SIEM-Purple/dashboard-redesign.html` avant tout code (règle du
+  skill `conception-interface`), deux allers-retours (actor tronqué à largeur
+  étroite, "Vue d'ensemble" remis au-dessus d'"Alertes" dans la barre latérale).
+- Fait : barre latérale (remplace la nav du haut), nouvelle `OverviewPage`
+  (compteurs, répartition par sévérité, alertes hautes récentes, bandeau "en
+  cours"), `AlertsPage` refaite en cartes cliquables (détail replié par
+  défaut : MITRE, confiance, chaîne) avec une section "En cours" qui pulse
+  tant qu'une alerte continue de se mettre à jour. Page d'accueil : `/alerts`
+  au lieu de `/timeline` (Timeline reste accessible, reléguée en bas de la
+  nav, pour qui veut le flux brut). `formatTime` passe en heure locale
+  (`toLocaleTimeString`) au lieu d'UTC muet, qui avait fait croire à une
+  horloge fausse.
+- Vérifié en vrai : base vidée (DB + logs tronqués), scénario `port_scan`
+  relancé en direct sur `http://localhost:5173/alerts` - la section "En
+  cours" apparaît et le compteur de ports pulse en temps réel pendant le
+  scan, puis l'alerte retombe proprement dans la liste normale une fois le
+  seuil de 10 s sans mise à jour dépassé.
+- Fichiers : `frontend/src/App.tsx` (+ test), `frontend/src/pages/OverviewPage.tsx`
+  (nouveau, + test), `frontend/src/pages/AlertsPage.tsx` (+ test),
+  `frontend/src/hooks/useNow.ts` (nouveau), `frontend/src/utils/liveAlerts.ts`
+  (nouveau, + test), `frontend/src/utils/format.{ts,test.ts}`.
+- Décisions : "en cours" se déduit de `last_seen_ms` (seuil 10 s, pas de
+  nouveau champ API) plutôt que d'exposer un état "sous le seuil" côté
+  détection, plus simple et suffisant pour le besoin exprimé. Score, Chaînes,
+  Rejets inchangés (déjà dans le même esprit cartes/graphiques).
+- À faire / à signaler : Score/Chaînes/Rejets n'ont pas été retouchés, à
+  revoir si Eloi veut la même refonte visuelle complète partout. Changement
+  de domaine frontend (C), à signaler à Thomas/Farah comme le reste du
+  travail fait hors accord préalable.
+
+## 2026-11-08 (suite 2) : petites corrections dashboard après retour d'Eloi
+
+- Demande : alignement vertical des alertes bizarre, sens de "×5" pas clair
+  dans l'interface, tooltip blanc moche sur les graphiques Score/Timeline, et
+  pourquoi autant de "passée sous le radar" sur la page Score.
+- Fait : ligne d'alerte refaite sur deux lignes (règle + sévérité + heure en
+  haut, acteur + répétitions en bas) au lieu d'une seule ligne à largeurs
+  fixes qui débordait de façon inégale selon le contenu - cause réelle du
+  "pas aligné", pas juste une impression. Légende courte ajoutée sous le
+  titre ("× = nombre de répétitions de l'alerte"). Tooltip Recharts
+  (Score et Timeline) stylé en sombre au lieu du blanc par défaut.
+- Diagnostiqué (pas un bug produit) : les "passées sous le radar" viennent de
+  `lab/runs/2026-11-08/ground-truth.jsonl`, qui accumule TOUTES les
+  techniques lancées dans la journée (23 entrées aujourd'hui, `port_scan` à
+  lui seul 5 fois) sans jamais être vidé, alors que la base d'alertes, elle,
+  a été remise à zéro en cours de session (demande d'Eloi plus tôt). Le
+  scoreur compare donc la vérité terrain complète du jour contre une base
+  d'alertes qui ne contient plus que l'activité récente - d'où le nombre
+  gonflé de faux négatifs. Pas de code à changer : à vider
+  `lab/runs/2026-11-08/` si Eloi veut un score propre, ou attendre demain.
+- Fichiers : `frontend/src/pages/AlertsPage.tsx` (+ test), `frontend/src/pages/ScorePage.tsx`,
+  `frontend/src/pages/TimelinePage.tsx`.
+
+## 2026-11-08 (suite 3) : heure courte, cursor de hover, vérité terrain vidée
+
+- Demande : l'heure affichée (09:53:06) trop précise, Eloi veut "09h06" sans
+  secondes ; le fond blanc au hover des graphiques était encore là après la
+  première passe (c'était le curseur de survol de Recharts, pas le tooltip
+  lui-même, donc pas couvert par le premier correctif) ; préciser dans
+  l'interface qu'un "passée sous le radar" peut juste être une technique non
+  relancée récemment, pas forcément un vrai raté ; vider aussi la vérité
+  terrain du jour.
+- Fait : `formatShortTime` (heure+minute, "09h06") pour les listes (alertes,
+  vue d'ensemble), l'heure précise avec secondes reste dans le détail de
+  l'alerte (`formatTime`, au clic) et sur Timeline/Chaînes/Rejets où
+  l'ordre fin des événements compte. `cursor` du `Tooltip` Recharts
+  (Score et Timeline) stylé en gris sombre au lieu du gris clair par défaut -
+  c'est lui qui donnait le rectangle "blanc" au survol, pas le tooltip.
+  Légende ajoutée sous le tableau de score expliquant "passée sous le radar".
+  `lab/runs/2026-11-08/ground-truth.jsonl` vidé (fichier local au labo,
+  ignoré par git, régénéré à chaque scénario).
+- Vérifié en vrai : relancé `ssh_bruteforce` puis `port_scan` après avoir vidé
+  la vérité terrain - le score repart propre (1 vrai positif puis 2, 0 faux
+  négatif), le survol du graphique ne montre plus de rectangle clair.
+- Fichiers : `frontend/src/utils/format.{ts,test.ts}`, `frontend/src/pages/AlertsPage.tsx`,
+  `frontend/src/pages/OverviewPage.tsx`, `frontend/src/pages/ScorePage.{tsx,test.tsx}`,
+  `frontend/src/pages/TimelinePage.tsx`.
+- À faire / à signaler : le score montre aussi des "faux positifs" (9, après
+  le dernier test) - alertes de corrélation (`risk_incident`...) que le
+  scoreur ne reconnaît pas comme techniques attendues ; pas un bug de ce
+  tour, mais à vérifier un jour avec le domaine scorer si ça fausse le
+  comptage.
+
+## 2026-11-08 (suite 4) : note de détectabilité (scoreur), conçue par un agent Opus dédié
+
+- Demande : remplacer le simple détecté/raté de la page Score par une vraie
+  note composite de détectabilité, qui "prend plein de valeurs" pour juger
+  si une attaque a été bien repérée ou non. Demande explicite de lancer un
+  agent Opus pour concevoir ça avant de coder, autorisation totale donnée
+  d'avance (Eloi absent de son poste).
+- Fait : un agent Opus a conçu la formule avec le code du scoreur sous les
+  yeux (voir le rapport complet dans la session, repris dans
+  `backend/src/scorer/CLAUDE.md`). Implémenté en TDD, un facteur/propriété
+  à la fois : rattachement d'une alerte à une action (fenêtre large +
+  règle d'exclusivité anti-contamination entre actions voisines), 5 facteurs
+  pondérés 30/20/20/15/15 (identification, rapidité, profondeur, confiance,
+  escalade), agrégation par technique (moyenne, min/max, drapeau "instable"),
+  score global. Contrat `siem/scorer.h` étendu (scorer_result_t,
+  scorer_technique_t nouveau, scorer_report_t), `contracts/api.md` et
+  `api_json.c` suivent. Dashboard : nouvelle carte "Détectabilité globale",
+  liste des techniques triée la plus furtive en premier avec barre colorée
+  par bande (Invisible/Discrète/Repérée/Grillée), détail au clic avec les 5
+  facteurs et l'instabilité.
+- Vérifié en vrai : conteneurs reconstruits, `/api/score` renvoie bien les
+  nouveaux champs, vu dans le navigateur (carte + liste + détail au clic),
+  `lab/tests/integration_test.sh` repassé, 39/39 (premier run avec le même
+  faux échec ponctuel sur auth.log déjà connu, relancé et vert).
+- Fichiers : `backend/include/siem/scorer.h`, `backend/src/scorer/scorer.c`
+  (+ tests), `backend/src/scorer/CLAUDE.md`, `backend/src/scorer/CMakeLists.txt`
+  (lien `m` pour `pow`), `backend/src/api/api_json.c` (+ test),
+  `backend/src/api/tests/test_api_handlers.c`, `contracts/api.md`,
+  `frontend/src/types/api.ts`, `frontend/src/mocks/mockData.ts`,
+  `frontend/src/utils/detectability.{ts,test.ts}` (nouveau),
+  `frontend/src/pages/ScorePage.{tsx,test.tsx}`.
+- Décisions : Unity n'est pas compilé avec `UNITY_INCLUDE_DOUBLE` (projet
+  entier) - plutôt que de toucher le CMakeLists.txt racine (fichier
+  partagé), comparaison de doubles à la main (`fabs`) dans les tests du
+  scoreur. Pas de donnée supplémentaire exposée par le moteur de détection :
+  tout se calcule depuis la vérité terrain et `alert_t[]` déjà disponibles.
+- À faire / à signaler : extension de contrat (`scorer.h`, `api.md`) à
+  signaler à Thomas/Farah, comme le reste du travail fait hors accord
+  préalable cette session. Score/Chaînes/Rejets autres que la liste de
+  détectabilité n'ont pas bougé.
+
+## 2026-11-08 (suite 5) : bug réel trouvé - un collecteur tronqué en place ne lisait plus jamais rien
+
+- Signalé : "je viens de lancer full_breach mais je ne vois rien apparaître
+  dans le SIEM".
+- Diagnostic : `cible-ssh`/`capteur-ssh` n'étaient plus déployés (redéployés),
+  mais surtout, aucune alerte ni même aucun événement n'apparaissait pour les
+  étapes post-exploitation sur `cible-poste`, alors que `agent.jsonl` les
+  contenait bien sur le disque. Cause réelle : plus tôt dans la session,
+  j'avais vidé les logs du labo avec `truncate -s 0` (à la demande d'Eloi,
+  "vide la base") pendant que le conteneur `siem` tournait déjà. Son
+  collecteur gardait un flux ouvert avec une position de lecture devenue
+  supérieure à la taille du fichier une fois tronqué : `fgets` ne renvoyait
+  plus jamais rien, même une fois le fichier reparti à grossir. Un vrai bug,
+  pas juste un effet de bord de la session (un `logrotate` en mode
+  `copytruncate` en production aurait le même effet).
+- Fait : nouvelle fonction `collector_tail_recover_if_truncated()` dans
+  `collector_tail.c` (détecte, via `fstat`, que la position de lecture
+  dépasse la taille actuelle du fichier, et rembobine) ; branchée dans les 4
+  collecteurs (`agent_json`, `auth_log`, `access_log`, `network_log`) à
+  l'endroit où ils géraient déjà la fin de fichier temporaire (`clearerr`).
+- Vérifié en vrai, sans redémarrer le conteneur `siem` (pour prouver que le
+  correctif agit vraiment, pas qu'un redémarrage masque juste le symptôme) :
+  tronqué `agent.jsonl` en place pendant que `siem` tournait, confirmé que
+  les événements écrits juste après continuaient d'arriver dans
+  `/api/events`. Puis relancé `full_breach` pour de vrai : 19 alertes
+  apparues, visibles dans le dashboard. `lab/tests/integration_test.sh`
+  39/39.
+- Fichiers : `backend/src/collectors/collector_tail.{c,h}` (+ test),
+  `backend/src/collectors/collector_agent_json.c`,
+  `backend/src/collectors/collector_auth_log.c`,
+  `backend/src/collectors/collector_access_log.c`,
+  `backend/src/collectors/collector_network_log.c`.
+- Décisions : pas de test de bout en bout par collecteur (thread + fichier) -
+  ces 4 fichiers n'avaient déjà aucun test du genre, seule leur fonction de
+  parsing de ligne l'est ; la primitive partagée (`collector_tail_recover_if_truncated`)
+  est testée unitairement, le branchement est une ligne identique dans les 4,
+  vérifié en vrai à la place.
+- À faire / à signaler : domaine A (collectors), jamais touché avant dans
+  cette session - à signaler à Thomas/Farah. Pas un changement de contrat.
+
+## 2026-11-08 (suite 6) : le correctif du collecteur était incomplet - cas "supprimé puis recréé"
+
+- Signalé : "je viens de lancer un kill chain, ça ne fonctionne toujours pas".
+- Diagnostic (`ls -la /proc/1/fd/` dans le conteneur `siem`) : trois flux
+  marqués `(deleted)` - `agent.jsonl`, `auth.log`, `access.log`. Pas une
+  troncature en place (mon premier correctif, suite 5, gère déjà ce cas) :
+  ces fichiers avaient été supprimés puis recréés au même chemin (nouvel
+  inode), probablement par un redéploiement de conteneur du labo pendant que
+  `siem` tournait déjà. Mon premier correctif ne vérifiait que la taille sur
+  le MÊME descripteur (`fstat(fileno(stream))`), jamais si le chemin pointait
+  maintenant vers un autre fichier : un flux encore ouvert sur un inode
+  supprimé ne grossit plus jamais (plus personne n'écrit dessus), donc la
+  détection par taille ne se déclenchait jamais non plus.
+- Fait : généralisé `collector_tail_recover_if_truncated(FILE*)` en
+  `collector_tail_recover(FILE **stream, const char *path)`, qui compare
+  aussi l'inode du chemin actuel à celui du descripteur ouvert (`stat(path)`
+  vs `fstat(fileno(*stream))`) ; si ça a changé (fichier recréé) ou si la
+  position dépasse la taille (tronqué en place), referme et rouvre `*stream`
+  depuis `path`. Un chemin momentanément absent (course juste après une
+  suppression) laisse le flux tel quel plutôt que de planter.
+- Vérifié en vrai, sans redémarrer `siem` : supprimé puis recréé
+  `agent.jsonl` à la main pendant qu'il tournait, confirmé que le descripteur
+  change (`/proc/1/fd` passe de l'ancien numéro marqué `(deleted)` à un
+  nouveau, valide) et que les événements écrits ensuite arrivent bien dans
+  `/api/events`. Puis relancé `poste_killchain` pour de vrai : 13 alertes,
+  visibles dans le dashboard. `lab/tests/integration_test.sh` 39/39.
+- Fichiers : `backend/src/collectors/collector_tail.{c,h}` (+ tests revus),
+  `backend/src/collectors/collector_agent_json.c`,
+  `backend/src/collectors/collector_auth_log.c`,
+  `backend/src/collectors/collector_access_log.c`,
+  `backend/src/collectors/collector_network_log.c`.
+- Décisions : une seule fonction couvre les deux cas (tronqué en place,
+  supprimé/recréé) plutôt que deux, pour que chaque collecteur n'ait qu'un
+  seul appel à faire après un `fgets` qui échoue.
+- À faire / à signaler : la cause exacte de la suppression (quel
+  redéploiement de conteneur l'a déclenchée) n'a pas été identifiée avec
+  certitude - redéployer `cible-ssh` ensuite ne l'a pas reproduite. Le
+  correctif est robuste face à la cause, peu importe laquelle.
+
+## 2026-11-08 (suite 7) : alignement des colonnes (vraie cause trouvée) + déroulé en direct des chaînes du labo
+
+- Demandé : corriger l'alignement (encore) et retirer l'emoji chaîne du
+  bouton "Lancer la chaîne" (jugé moche), et pouvoir suivre une chaîne
+  d'attaque en temps réel plutôt que de deviner si elle tourne encore.
+- Diagnostic alignement (mesuré au pixel via `getBoundingClientRect`, pas
+  deviné) : `flex-[2]` sur la règle et l'acteur donne bien des colonnes à
+  largeur égale entre elles, mais la bordure/badge/compteur `×N` à côté
+  (largeur dépendant du contenu : "Moyenne" vs "Haute", "×5" vs "×205")
+  grignotait une part variable de l'espace distribué, donc le point de
+  partage règle/acteur bougeait d'une ligne à l'autre. Corrigé en donnant
+  une largeur fixe au badge de sévérité et au compteur (alertes), et au
+  label de bande + compteur de lancements (page Score, même défaut sur la
+  barre de détectabilité). Vérifié par mesure : `actorLeft` identique
+  (501.5px) sur toutes les lignes après coup.
+- Fait (labo) : emoji ⛓ retiré du bouton. `lib/chain.run_chain()` accepte un
+  callback `on_step(name, index, total)` optionnel, appelé après chaque
+  étape. `bin/run_chain.py` l'utilise pour écrire un événement
+  `chain_step` (étape, index, total) dans `control/events.jsonl` au fur et
+  à mesure - le process qui lance la chaîne est un sous-processus séparé du
+  serveur de contrôle, impossible de lui passer un callback Python direct,
+  d'où le passage par le même fichier d'événements que le reste. Nouveau
+  module partagé `lib/events.py` (`append_event`/`read_events`), dont
+  `control/actions.py` se sert aussi maintenant (refactor, comportement
+  inchangé). Côté page : un vrai cocher qui se remplit en direct (sondage de
+  `/api/events` chaque seconde) remplace le texte statique des étapes une
+  fois la chaîne lancée ; les événements `chain_step` sont filtrés de
+  l'onglet Logs (trop fins, 11 à 15 lignes en plus par lancement) pour ne
+  pas le noyer.
+- Vérifié en vrai : suite Python du labo 230/230, serveur de contrôle
+  redémarré pour charger le code, `full_breach` et `poste_killchain`
+  relancées depuis la page - le cocher se remplit et se coche entièrement,
+  l'onglet Logs ne montre que "lancée"/"terminée" comme avant.
+- Fichiers : `frontend/src/pages/AlertsPage.tsx`, `frontend/src/pages/ScorePage.tsx`,
+  `lab/control/static/index.html`, `lab/lib/chain.py` (+ test),
+  `lab/lib/events.py` (nouveau, + test), `lab/control/actions.py`,
+  `lab/bin/run_chain.py`.
+- À faire / à signaler : pas de test automatisé pour le JS de
+  `control/static/index.html` (aucun harnais JS dans ce projet) ni pour le
+  branchement E/S de `bin/run_chain.py` (déjà documenté comme non testé
+  dans son propre docstring) - vérifiés en vrai à la place. Domaine labo, à
+  signaler à Thomas/Farah comme le reste.
+
+## 2026-11-08 (suite 8) : le cocher de progression mentait - vrai bug trouvé en doutant, pas en acceptant
+
+- Signalé : "c pas normale que tout ce mette vert des le début" en relançant
+  poste_killchain depuis la page du labo.
+- Diagnostic : mesuré les vrais horodatages dans `control/events.jsonl` (pas
+  supposé) - la dernière chaîne avait bien duré ~22 s en réalité, donc le
+  souci était côté affichage, pas côté exécution. Cause : `run_chain()`
+  (`control/actions.py`) écrivait DEUX événements sous le même `kind:
+  "chain"` - celui du lancement ("chaîne lancée...") et celui de la fin
+  ("chaîne terminée"). Le cocher JS cherchait le premier événement `kind ===
+  "chain"` pour savoir que la chaîne était finie, et tombait donc sur
+  l'événement de LANCEMENT lui-même, dès le premier sondage - tout passait
+  vert avant qu'une seule étape ne tourne vraiment.
+- Fait : l'événement de lancement passe en `kind: "chain_start"`, celui de
+  fin garde `kind: "chain"` (seul vrai signal de fin pour le cocher).
+  `eventTitle()` (onglet Logs) suit : "lancée" pour `chain_start`, "terminée"
+  pour `chain` réussi. Testé isolément (fichier d'événements temporaire, pour
+  ne jamais écrire dans le vrai `control/events.jsonl` que la page lit).
+- Vérifié en vrai, à l'œil, sur plusieurs captures espacées dans le temps
+  (pas une seule capture après coup) : `full_breach` relancée, le cocher
+  avance vraiment étape par étape avec le chrono (1 s -> 2 étapes, 11 s -> 9
+  étapes, fin réelle à 23 s avec les 15 cochées).
+- Fait aussi : `"language": "french"` ajouté à `~/.claude/settings.json`
+  (réglage natif de Claude Code, pas un hook - plus fiable pour forcer mes
+  réponses en français ; le code et les identifiants restent en anglais,
+  conforme à la convention du projet).
+- Fichiers : `lab/control/actions.py` (+ test), `lab/control/static/index.html`.
+- À faire / à signaler : pareil, domaine labo, à signaler à Thomas/Farah.

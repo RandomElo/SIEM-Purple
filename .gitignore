@@ -52,6 +52,9 @@ Thumbs.db
 # Rapports d'audit
 audits/
 
+# Recettes (notes de test manuel générées pour Eloi)
+docs/recettes/
+
 # Configuration Claude locale (sauf les hooks TDD et skills partagés)
 .claude/*
 !.claude/settings.json

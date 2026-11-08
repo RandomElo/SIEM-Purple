@@ -201,7 +201,37 @@ int api_score_to_json(const scorer_report_t *report, cJSON **out) {
         } else {
             cJSON_AddNullToObject(item, "detection_ms");
         }
+        cJSON_AddNumberToObject(item, "detectability", result->detectability);
+        cJSON_AddNumberToObject(item, "f_identification", result->f_identification);
+        cJSON_AddNumberToObject(item, "f_speed", result->f_speed);
+        cJSON_AddNumberToObject(item, "f_depth", result->f_depth);
+        cJSON_AddNumberToObject(item, "f_confidence", result->f_confidence);
+        cJSON_AddNumberToObject(item, "f_escalation", result->f_escalation);
     }
+
+    cJSON_AddNumberToObject(json, "global_detectability", report->global_detectability);
+    cJSON_AddBoolToObject(json, "truncated", report->truncated);
+
+    cJSON *techniques = cJSON_AddArrayToObject(json, "techniques");
+    for (size_t i = 0; i < report->technique_count; i++) {
+        const scorer_technique_t *tech = &report->techniques[i];
+        cJSON *item = cJSON_CreateObject();
+        cJSON_AddItemToArray(techniques, item);
+        cJSON_AddStringToObject(item, "technique", tech->technique);
+        cJSON_AddStringToObject(item, "mitre", tech->mitre);
+        cJSON_AddNumberToObject(item, "runs", (double)tech->runs);
+        cJSON_AddNumberToObject(item, "runs_identified", (double)tech->runs_identified);
+        cJSON_AddNumberToObject(item, "d_mean", tech->d_mean);
+        cJSON_AddNumberToObject(item, "d_min", tech->d_min);
+        cJSON_AddNumberToObject(item, "d_max", tech->d_max);
+        if (tech->median_signal_ms >= 0) {
+            cJSON_AddNumberToObject(item, "median_signal_ms", (double)tech->median_signal_ms);
+        } else {
+            cJSON_AddNullToObject(item, "median_signal_ms");
+        }
+        cJSON_AddBoolToObject(item, "unstable", tech->unstable);
+    }
+
     *out = json;
     return 0;
 }

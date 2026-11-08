@@ -140,17 +140,46 @@ void test_api_score_to_json_writes_report_and_missed_technique_as_null(void) {
     strcpy(report.results[0].technique, "ssh_bruteforce");
     report.results[0].detected = 1;
     report.results[0].detection_ms = 12000;
+    report.results[0].detectability = 85.9;
+    report.results[0].f_identification = 1.0;
+    report.results[0].f_speed = 0.87;
+    report.results[0].f_depth = 0.5;
+    report.results[0].f_confidence = 0.9;
+    report.results[0].f_escalation = 1.0;
     strcpy(report.results[1].technique, "port_scan");
     report.results[1].detected = 0;
     report.results[1].detection_ms = -1;
+    report.results[1].detectability = 0.0;
     report.result_count = 2;
+
+    strcpy(report.techniques[0].technique, "ssh_bruteforce");
+    strcpy(report.techniques[0].mitre, "T1110.001");
+    report.techniques[0].runs = 1;
+    report.techniques[0].runs_identified = 1;
+    report.techniques[0].d_mean = 85.9;
+    report.techniques[0].d_min = 85.9;
+    report.techniques[0].d_max = 85.9;
+    report.techniques[0].median_signal_ms = 4000;
+    report.techniques[0].unstable = 0;
+    report.technique_count = 1;
+    report.global_detectability = 85.9;
+    report.truncated = 0;
+
     cJSON *json = NULL;
 
     TEST_ASSERT_EQUAL_INT(0, api_score_to_json(&report, &json));
     assert_json("{\"true_positives\":4,\"false_negatives\":2,\"false_positives\":1,"
                 "\"mean_detection_ms\":8200,\"by_technique\":["
-                "{\"technique\":\"ssh_bruteforce\",\"detected\":true,\"detection_ms\":12000},"
-                "{\"technique\":\"port_scan\",\"detected\":false,\"detection_ms\":null}]}",
+                "{\"technique\":\"ssh_bruteforce\",\"detected\":true,\"detection_ms\":12000,"
+                "\"detectability\":85.9,\"f_identification\":1,\"f_speed\":0.87,\"f_depth\":0.5,"
+                "\"f_confidence\":0.9,\"f_escalation\":1},"
+                "{\"technique\":\"port_scan\",\"detected\":false,\"detection_ms\":null,"
+                "\"detectability\":0,\"f_identification\":0,\"f_speed\":0,\"f_depth\":0,"
+                "\"f_confidence\":0,\"f_escalation\":0}],"
+                "\"global_detectability\":85.9,\"truncated\":false,\"techniques\":["
+                "{\"technique\":\"ssh_bruteforce\",\"mitre\":\"T1110.001\",\"runs\":1,"
+                "\"runs_identified\":1,\"d_mean\":85.9,\"d_min\":85.9,\"d_max\":85.9,"
+                "\"median_signal_ms\":4000,\"unstable\":false}]}",
                 json);
     cJSON_Delete(json);
 }

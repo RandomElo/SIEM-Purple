@@ -14,13 +14,13 @@ import os
 import re
 import subprocess
 import sys
-import time
 from pathlib import Path
 
 LAB_DIR = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(LAB_DIR))
 
 from lib.chain import CHAINS  # noqa: E402
+from lib.events import append_event, read_events  # noqa: E402
 from lib.machine_bank import get_machine, load_bank  # noqa: E402
 from lib.scenario import SCENARIOS, describe  # noqa: E402
 
@@ -185,7 +185,13 @@ class LabActions:
         # A chain runs many scenarios in a row and can take minutes, so it runs
         # in the background: the page gets an immediate answer and follows the
         # progress through the events log, instead of holding the request open.
-        self.log_event("chain", name, ok=True, message="chaîne lancée (plusieurs étapes, suivre le journal)")
+        # "chain_start" is a distinct kind from "chain" (the completion event,
+        # below) on purpose: the live checklist on the page watches for the
+        # *last* "chain" event to know the run is over, and sharing one kind
+        # with the launch message made it treat the launch itself as "done".
+        self.log_event(
+            "chain_start", name, ok=True, message="chaîne lancée (plusieurs étapes, suivre le journal)"
+        )
         entry = self._lab_dir / "bin" / "run_chain.py"
 
         def task():
@@ -206,31 +212,10 @@ class LabActions:
         )
 
     def log_event(self, kind: str, name: str, ok: bool = True, message: str = "") -> dict:
-        event = {
-            "ts_ms": int(time.time() * 1000),
-            "kind": kind,
-            "name": name,
-            "ok": ok,
-            "message": message,
-        }
-        path = self._events_file()
-        path.parent.mkdir(parents=True, exist_ok=True)
-        with path.open("a", encoding="utf-8") as handle:
-            handle.write(json.dumps(event) + "\n")
-        return event
+        return append_event(self._events_file(), kind, name, ok=ok, message=message)
 
     def list_events(self, limit: int = 80) -> list[dict]:
-        path = self._events_file()
-        if not path.exists():
-            return []
-        events = []
-        for line in path.read_text(encoding="utf-8").splitlines()[-limit:]:
-            try:
-                events.append(json.loads(line))
-            except ValueError:
-                pass
-        events.reverse()  # newest first
-        return events
+        return read_events(self._events_file(), limit=limit)
 
     # --- deployed-machine state + container status -----------------------
     def _state_file(self) -> Path:

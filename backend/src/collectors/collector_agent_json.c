@@ -96,6 +96,7 @@ static void *agent_collector_thread(void *argument) {
                                                context->ctx);
         } else {
             clearerr(input);
+            (void)collector_tail_recover(&input, COLLECTOR_AGENT_PATH);
             usleep(COLLECTOR_POLL_MS * 1000);
         }
     }
